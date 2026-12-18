@@ -1,0 +1,49 @@
+import 'package:drift/drift.dart';
+
+import '../database/database.dart';
+
+/// Arquivos locais. Fica separado dos demais porque nunca será compartilhado.
+class FileRepository {
+  FileRepository(this._db);
+
+  final AppDatabase _db;
+
+  Future<List<BookFile>> all() => _db.select(_db.bookFiles).get();
+
+  Future<List<BookFile>> ofBook(String bookId) =>
+      (_db.select(_db.bookFiles)..where((f) => f.bookId.equals(bookId))).get();
+
+  Future<void> save({
+    required String uri,
+    required String bookId,
+    required String relativePath,
+    required int size,
+    required int modifiedAt,
+  }) => _db
+      .into(_db.bookFiles)
+      .insertOnConflictUpdate(
+        BookFilesCompanion.insert(
+          uri: uri,
+          bookId: bookId,
+          relativePath: relativePath,
+          size: size,
+          modifiedAt: modifiedAt,
+        ),
+      );
+
+  Future<void> remove(Iterable<String> uris) => (_db.delete(_db.bookFiles)..where((f) => f.uri.isIn(uris))).go();
+
+  /// Marca como ausentes os livros sem nenhum arquivo, e o contrário.
+  /// Devolve os ids dos livros ausentes.
+  Future<List<String>> refreshMissing() => _db.transaction(() async {
+    final present = (await all()).map((f) => f.bookId).toSet();
+    await (_db.update(
+      _db.books,
+    )..where((b) => b.id.isIn(present))).write(const BooksCompanion(fileMissing: Value(false)));
+    await (_db.update(
+      _db.books,
+    )..where((b) => b.id.isNotIn(present))).write(const BooksCompanion(fileMissing: Value(true)));
+    final missing = await (_db.select(_db.books)..where((b) => b.fileMissing.equals(true))).get();
+    return [for (final book in missing) book.id];
+  });
+}

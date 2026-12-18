@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><rect width="1024" height="1024" fill="#B14C1E"/><defs>
+<radialGradient id="page" gradientUnits="userSpaceOnUse" cx="512" cy="520" r="240"><stop offset="0" stop-color="#FDE3B6" stop-opacity="1"/><stop offset="0.55" stop-color="#F8ECD6" stop-opacity="1"/><stop offset="1" stop-color="#F5EFE2" stop-opacity="1"/></radialGradient>
+<radialGradient id="lay" gradientUnits="userSpaceOnUse" cx="512" cy="775" r="340"><stop offset="0" stop-color="#E9C9A0" stop-opacity="1"/><stop offset="0.6" stop-color="#EBDDC8" stop-opacity="1"/><stop offset="1" stop-color="#EEE7DA" stop-opacity="1"/></radialGradient>
+<linearGradient id="spine" gradientUnits="userSpaceOnUse" x1="0" y1="352" x2="0" y2="768"><stop offset="0" stop-color="#D9A279" stop-opacity="1"/><stop offset="1" stop-color="#F08A45" stop-opacity="1"/></linearGradient>
+<radialGradient id="gt" gradientUnits="userSpaceOnUse" cx="512" cy="330" r="90"><stop offset="0" stop-color="#F0A85A" stop-opacity="1"/><stop offset="0.6" stop-color="#E59A5E" stop-opacity="0.8"/><stop offset="1" stop-color="#E59A5E" stop-opacity="0.0"/></radialGradient>
+<radialGradient id="gb" gradientUnits="userSpaceOnUse" cx="512" cy="772" r="60"><stop offset="0" stop-color="#F7B565" stop-opacity="1"/><stop offset="1" stop-color="#F7B565" stop-opacity="0.0"/></radialGradient>
+</defs>
+<path d="M422,330 A90,90 0 1,0 602,330 A90,90 0 1,0 422,330 Z" fill="url(#gt)"/>
+<path d="M452,772 A60,60 0 1,0 572,772 A60,60 0 1,0 452,772 Z" fill="url(#gb)"/>
+<path d="M230,277 L276,289 L276,663 L505,760 L230,702 Z M 795,277 L 749,289 L 749,663 L 520,760 L 795,702 Z M181,331 L219,331 L219,710 L488,772 L486,775 L181,775 Z M 844,331 L 806,331 L 806,710 L 537,772 L 539,775 L 844,775 Z" fill="url(#lay)" stroke="#F28F50" stroke-width="1.6"/>
+<path d="M507,352 L518,352 L518,757 L512.5,768 L507,757 Z" fill="url(#spine)"/>
+<path d="M287,227 L481,318 Q507,330 507,352 L507,758 L287,655 Z M 738,227 L 544,318 Q 518,330 518,352 L 518,758 L 738,655 Z" fill="url(#page)" stroke="#F28F50" stroke-width="1.6"/>
+</svg>

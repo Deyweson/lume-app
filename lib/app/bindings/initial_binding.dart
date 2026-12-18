@@ -1,0 +1,47 @@
+import 'dart:io';
+
+import 'package:get/get.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../../data/database/database.dart';
+import '../../data/repositories/book_repository.dart';
+import '../../data/repositories/file_repository.dart';
+import '../../data/repositories/reading_repository.dart';
+import '../../data/repositories/settings_repository.dart';
+import '../../services/ads/ad_service.dart';
+import '../../services/library/book_file_store.dart';
+import '../../services/library/library_scanner.dart';
+import '../../services/library/storage_gateway.dart';
+import '../theme/theme_controller.dart';
+
+/// Dependências que vivem durante todo o app.
+class InitialBinding {
+  static Future<void> register() async {
+    final support = await getApplicationSupportDirectory();
+    final cache = await getTemporaryDirectory();
+
+    Get.put(AdService(), permanent: true);
+    final db = Get.put(AppDatabase(), permanent: true);
+    final books = Get.put(BookRepository(db), permanent: true);
+    final files = Get.put(FileRepository(db), permanent: true);
+    Get.put(ReadingRepository(db), permanent: true);
+    final settings = Get.put(SettingsRepository(db), permanent: true);
+    await Get.put(ThemeController(settings), permanent: true).load();
+    final storage = Get.put<StorageGateway>(AndroidStorageGateway(), permanent: true);
+    Get.put(
+      LibraryScanner(
+        books: books,
+        files: files,
+        storage: storage,
+        coversDir: Directory(p.join(support.path, 'covers')),
+        tempDir: Directory(p.join(cache.path, 'import')),
+      ),
+      permanent: true,
+    );
+    Get.put(
+      BookFileStore(files: files, storage: storage, cacheDir: Directory(p.join(cache.path, 'books'))),
+      permanent: true,
+    );
+  }
+}

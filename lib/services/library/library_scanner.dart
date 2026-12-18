@@ -1,0 +1,173 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import '../../data/database/database.dart';
+import '../../data/repositories/book_repository.dart';
+import '../../data/repositories/file_repository.dart';
+import 'book_metadata.dart';
+import 'storage_gateway.dart';
+
+class ScanResult {
+  int added = 0;
+  int unchanged = 0;
+  int updated = 0;
+  int failed = 0;
+  int missing = 0;
+
+  /// Livros que a pessoa excluiu e que continuam na pasta.
+  int ignored = 0;
+
+  /// Falso quando alguma subpasta não pôde ser lida.
+  bool complete = true;
+}
+
+class LibraryScanner {
+  LibraryScanner({
+    required this.books,
+    required this.files,
+    required this.storage,
+    required this.coversDir,
+    required this.tempDir,
+    this.metadataReader = readMetadata,
+  });
+
+  final BookRepository books;
+  final FileRepository files;
+  final StorageGateway storage;
+  final Directory coversDir;
+  final Directory tempDir;
+  final MetadataReader metadataReader;
+
+  static BookFormat? formatOf(String name) => switch (p.extension(name).toLowerCase()) {
+    '.epub' => BookFormat.epub,
+    '.pdf' => BookFormat.pdf,
+    _ => null,
+  };
+
+  /// Varre todas as pastas juntas: um arquivo só some da lista se não estiver em nenhuma delas.
+  Future<ScanResult> scan(List<String> folderUris, {void Function(int done, int total)? onProgress}) async {
+    final result = ScanResult();
+    final found = <({StorageEntry entry, String path, BookFormat format})>[];
+
+    Future<void> walk(String uri, String prefix) async {
+      for (final entry in await storage.list(uri)) {
+        final path = '$prefix${entry.name}';
+        if (entry.name.startsWith('.')) continue;
+        if (entry.isDir) {
+          try {
+            await walk(entry.uri, '$path/');
+          } catch (_) {
+            result.complete = false;
+          }
+        } else if (formatOf(entry.name) case final format?) {
+          found.add((entry: entry, path: path, format: format));
+        }
+      }
+    }
+
+    // Pasta que falha deixa a varredura incompleta (nada é marcado como ausente);
+    // se nenhuma pasta puder ser lida, a exceção sobe.
+    Object? failure;
+    var read = 0;
+    for (final uri in folderUris) {
+      try {
+        await walk(uri, '');
+        read++;
+      } catch (error) {
+        failure = error;
+        result.complete = false;
+      }
+    }
+    if (read == 0 && failure != null) throw failure;
+    // Pastas que se sobrepõem (ex.: o aparelho inteiro e uma subpasta) listam o mesmo arquivo duas vezes.
+    final unique = <String>{};
+    found.retainWhere((f) => unique.add(f.entry.uri));
+
+    final known = {for (final file in await files.all()) file.uri: file};
+    final ignored = await books.ignored();
+    for (var i = 0; i < found.length; i++) {
+      final (:entry, :path, :format) = found[i];
+      final previous = known[entry.uri];
+      if (ignored.files.contains(BookRepository.fileKey(entry.uri, entry.size, entry.modifiedAt))) {
+        result.ignored++;
+      } else if (previous != null && previous.size == entry.size && previous.modifiedAt == entry.modifiedAt) {
+        result.unchanged++;
+      } else {
+        try {
+          await _import(entry, path, format, previous, result);
+        } catch (_) {
+          result.failed++;
+        }
+      }
+      onProgress?.call(i + 1, found.length);
+    }
+
+    if (result.complete) {
+      final seen = found.map((f) => f.entry.uri).toSet();
+      await files.remove(known.keys.where((uri) => !seen.contains(uri)));
+    }
+    result.missing = (await files.refreshMissing()).length;
+    return result;
+  }
+
+  Future<void> _import(
+    StorageEntry entry,
+    String path,
+    BookFormat format,
+    BookFile? previous,
+    ScanResult result,
+  ) async {
+    await tempDir.create(recursive: true);
+    final temp = File(p.join(tempDir.path, 'import.${format.name}'));
+    try {
+      await storage.copyToFile(entry.uri, temp.path);
+      final fingerprint = await fingerprintOf(temp);
+      if ((await books.ignored()).fingerprints.contains(fingerprint)) {
+        await books.ignoreFile(BookRepository.fileKey(entry.uri, entry.size, entry.modifiedAt));
+        result.ignored++;
+        return;
+      }
+      var book = await books.findByFingerprint(fingerprint);
+
+      if (book == null) {
+        BookMetadata metadata;
+        try {
+          metadata = await metadataReader(temp, format);
+        } catch (_) {
+          metadata = const BookMetadata();
+        }
+        final title = metadata.title ?? p.basenameWithoutExtension(entry.name);
+        final author = metadata.author ?? unknownAuthor;
+
+        final replaced = previous != null && (await files.ofBook(previous.bookId)).length == 1;
+        if (replaced) {
+          await books.replaceContent(previous.bookId, fingerprint: fingerprint, title: title, author: author);
+          book = await books.find(previous.bookId);
+          result.updated++;
+        } else {
+          book = await books.create(fingerprint: fingerprint, title: title, author: author, format: format);
+          result.added++;
+        }
+        if (metadata.cover case final cover?) {
+          await coversDir.create(recursive: true);
+          final file = File(p.join(coversDir.path, '${book!.id}.${metadata.coverExtension}'));
+          await file.writeAsBytes(cover);
+          await books.setCover(book.id, file.path);
+        }
+      } else {
+        result.unchanged++;
+      }
+
+      await files.save(
+        uri: entry.uri,
+        bookId: book!.id,
+        relativePath: path,
+        size: entry.size,
+        modifiedAt: entry.modifiedAt,
+      );
+    } finally {
+      if (await temp.exists()) await temp.delete();
+    }
+  }
+}

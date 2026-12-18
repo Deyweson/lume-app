@@ -1,0 +1,305 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
+import 'package:get/get.dart';
+import 'package:pdfrx/pdfrx.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../data/database/database.dart';
+import '../../data/repositories/book_repository.dart';
+import '../../data/repositories/reading_repository.dart';
+import '../../data/repositories/settings_repository.dart';
+import '../../services/library/book_file_store.dart';
+import '../../services/reading/reading_timer.dart';
+import 'reader_theme.dart';
+
+class ReaderController extends GetxController {
+  ReaderController(this.bookId, this._books, this._reading, this._fileStore, this._settings);
+
+  final String bookId;
+  final BookRepository _books;
+  final ReadingRepository _reading;
+  final BookFileStore _fileStore;
+  final SettingsRepository _settings;
+
+  static const minFontSize = 12;
+  static const maxFontSize = 30;
+
+  final theme = ReaderTheme.light.obs;
+  final fontSize = 17.obs;
+  final chapters = <Chapter>[].obs;
+
+  Offset? _touchStart;
+  DateTime? _touchStartedAt;
+
+  final book = Rxn<Book>();
+  final file = Rxn<File>();
+  final error = RxnString();
+  final progress = 0.0.obs;
+  final page = RxnInt();
+  final pageCount = RxnInt();
+  final position = RxnString();
+  final hasSelection = false.obs;
+
+  /// Interface (barra de cima e controles) escondida; fica só a página e a porcentagem.
+  final chromeHidden = false.obs;
+
+  /// PDF ampliado além da página inteira; só então o arrasto move a página.
+  final pdfZoomed = false.obs;
+
+  void toggleChrome() => chromeHidden.toggle();
+
+  final epub = EpubController();
+  final pdf = PdfViewerController();
+
+  final timer = ReadingTimer();
+  final _sessionIds = <String, String>{};
+  Timer? _ticker;
+  AppLifecycleListener? _lifecycle;
+
+  bool _epubReady = false;
+
+  @override
+  void onInit() {
+    super.onInit();
+    _open();
+  }
+
+  Future<void> _open() async {
+    final value = await _books.find(bookId);
+    if (value == null) return;
+    book.value = value;
+    position.value = value.position;
+    progress.value = value.progress;
+    page.value = value.currentPage;
+    pageCount.value = value.pageCount;
+    theme.value = ReaderTheme.values.asNameMap()[await _settings.get('readerTheme')] ?? ReaderTheme.light;
+    fontSize.value = int.tryParse(await _settings.get('fontSize') ?? '') ?? fontSize.value;
+
+    final local = await _fileStore.open(value);
+    if (isClosed) return;
+    if (local == null) {
+      error.value =
+          'Não foi possível abrir o arquivo deste livro. Ele pode ter sido apagado ou o app perdeu a permissão. '
+          'Seus dados de leitura foram mantidos.';
+      return;
+    }
+    await _books.markOpened(bookId);
+    if (isClosed) return;
+    file.value = local;
+    _startTimer();
+  }
+
+  // ----- tempo de leitura -----
+
+  void _startTimer() {
+    timer.start();
+    // Todo toque na tela, inclusive sobre o WebView, conta como interação.
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    _ticker = Timer.periodic(const Duration(seconds: 15), (_) => saveTime());
+    _lifecycle = AppLifecycleListener(
+      onResume: timer.start,
+      onHide: () {
+        timer.pause();
+        saveTime();
+      },
+    );
+  }
+
+  void _onPointer(PointerEvent event) {
+    if (event is PointerDownEvent || event is PointerUpEvent) timer.interaction();
+  }
+
+  Future<void> saveTime() async {
+    for (final MapEntry(key: day, value: seconds) in timer.take().entries) {
+      await _reading.addTime(
+        id: _sessionIds.putIfAbsent(day, const Uuid().v4),
+        bookId: bookId,
+        day: day,
+        startedAt: DateTime.now(),
+        seconds: seconds,
+      );
+    }
+  }
+
+  void clearSelection() => hasSelection.value = false;
+
+  void goTo(String target) {
+    timer.interaction();
+    if (book.value!.format == BookFormat.epub) {
+      epub.display(cfi: target);
+    } else {
+      pdf.goToPage(pageNumber: int.parse(target.split(':').first), duration: Duration.zero);
+    }
+  }
+
+  // ----- aparência e navegação -----
+
+  Future<void> changeTheme(ReaderTheme value) async {
+    theme.value = value;
+    if (book.value?.format == BookFormat.epub && _epubReady) {
+      await epub.updateTheme(theme: epubTheme);
+    } else if (pdf.isReady) {
+      pdf.invalidate();
+    }
+    await _settings.set('readerTheme', value.name);
+  }
+
+  Future<void> changeFontSize(int delta) async {
+    fontSize.value = (fontSize.value + delta).clamp(minFontSize, maxFontSize);
+    if (_epubReady) await epub.setFontSize(fontSize: fontSize.value.toDouble());
+    await _settings.set('fontSize', '${fontSize.value}');
+  }
+
+  EpubTheme get epubTheme => EpubTheme.custom(
+    backgroundDecoration: BoxDecoration(color: theme.value.background),
+    foregroundColor: theme.value.foreground,
+  );
+
+  void onEpubChapters(List<EpubChapter> value) {
+    final result = <Chapter>[];
+    void add(List<EpubChapter> items, int depth) {
+      for (final item in items) {
+        result.add(Chapter(item.title.trim(), depth, () => goTo(item.href)));
+        add(item.subitems, depth + 1);
+      }
+    }
+
+    add(value, 0);
+    chapters.assignAll(result);
+  }
+
+  Future<void> _loadPdfOutline() async {
+    final result = <Chapter>[];
+    void add(List<PdfOutlineNode> items, int depth) {
+      for (final item in items) {
+        result.add(Chapter(item.title.trim(), depth, () => pdf.goToDest(item.dest, duration: Duration.zero)));
+        add(item.children, depth + 1);
+      }
+    }
+
+    add(await pdf.document.loadOutline(), 0);
+    chapters.assignAll(result);
+  }
+
+  // Toque curto nas bordas do EPUB vira a página; coordenadas vão de 0 a 1.
+  void onEpubTouchDown(double x, double y) {
+    _touchStart = Offset(x, y);
+    _touchStartedAt = DateTime.now();
+  }
+
+  void onEpubTouchUp(double x, double y) {
+    final start = _touchStart;
+    _touchStart = null;
+    if (start == null || hasSelection.value) return;
+    final held = DateTime.now().difference(_touchStartedAt!);
+    if (held > const Duration(milliseconds: 350) || (Offset(x, y) - start).distance > 0.03) return;
+    if (x < 0.25) {
+      epub.prev();
+    } else if (x > 0.75) {
+      epub.next();
+    } else {
+      toggleChrome();
+    }
+  }
+
+  /// Toque nas bordas do PDF: direita avança, esquerda volta; [x] vai de 0 a 1.
+  bool onPdfTap(double x) {
+    if (hasSelection.value) return false;
+    if (x >= 0.25 && x <= 0.75) {
+      toggleChrome();
+      return true;
+    }
+    final current = pdf.pageNumber;
+    if (hasSelection.value || current == null || !pdf.isReady) return false;
+    if (x < 0.25 && current > 1) {
+      pdf.goToPage(pageNumber: current - 1, duration: Duration.zero);
+      return true;
+    }
+    if (x > 0.75 && current < pdf.pageCount) {
+      pdf.goToPage(pageNumber: current + 1, duration: Duration.zero);
+      return true;
+    }
+    return false;
+  }
+
+  // ----- EPUB -----
+
+  void onEpubLoaded() {
+    _epubReady = true;
+  }
+
+  Future<void> onEpubRelocated(EpubLocation location) async {
+    // Antes de carregar, o leitor ainda não está na posição salva.
+    if (!_epubReady) return;
+    position.value = location.startCfi;
+    // Sem o índice de localizações o progresso vem zerado.
+    final value = location.progress > 0 ? location.progress : null;
+    if (value != null) progress.value = value;
+    await _books.savePosition(bookId, position: location.startCfi, progress: value);
+  }
+
+  Future<void> onEpubLocations(String locations) => _books.saveEpubLocations(bookId, locations);
+
+  void onEpubSelected(EpubTextSelection selection) {
+    hasSelection.value = true;
+  }
+
+  // ----- PDF -----
+
+  int get initialPage => int.tryParse(book.value?.position ?? '') ?? 1;
+
+  void _onPdfMatrix() => pdfZoomed.value = pdf.currentZoom > pdf.minScale * 1.02;
+
+  Future<void> onPdfReady() async {
+    pdf.removeListener(_onPdfMatrix);
+    pdf.addListener(_onPdfMatrix);
+    pageCount.value = pdf.pageCount;
+    await onPdfPageChanged(pdf.pageNumber ?? initialPage);
+    await _loadPdfOutline();
+  }
+
+  Future<void> onPdfPageChanged(int? number) async {
+    if (number == null || !pdf.isReady) return;
+    page.value = number;
+    pageCount.value = pdf.pageCount;
+    position.value = '$number';
+    progress.value = number / pdf.pageCount;
+    await _books.savePosition(
+      bookId,
+      position: '$number',
+      progress: progress.value,
+      currentPage: number,
+      pageCount: pdf.pageCount,
+    );
+  }
+
+  void onPdfSelection(PdfTextSelection selection) {
+    hasSelection.value = selection.hasSelectedText;
+  }
+
+  @override
+  void onClose() {
+    pdf.removeListener(_onPdfMatrix);
+    if (_ticker != null) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+      _ticker!.cancel();
+      _lifecycle?.dispose();
+      timer.pause();
+      saveTime();
+    }
+    super.onClose();
+  }
+}
+
+/// Item do sumário.
+class Chapter {
+  const Chapter(this.title, this.depth, this.open);
+
+  final String title;
+  final int depth;
+  final VoidCallback open;
+}
