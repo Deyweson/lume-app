@@ -60,6 +60,9 @@ class BookFiles extends Table {
   IntColumn get size => integer()();
   IntColumn get modifiedAt => integer()();
 
+  /// Pasta da biblioteca (das Configurações) de onde o arquivo veio; nulo até a próxima varredura.
+  TextColumn get folderUri => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {uri};
 }

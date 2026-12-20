@@ -47,22 +47,16 @@ class LibraryScanner {
   };
 
   /// Varre todas as pastas juntas: um arquivo só some da lista se não estiver em nenhuma delas.
+  /// Só os arquivos de dentro de cada pasta são lidos; pastas dentro dela são ignoradas.
   Future<ScanResult> scan(List<String> folderUris, {void Function(int done, int total)? onProgress}) async {
     final result = ScanResult();
-    final found = <({StorageEntry entry, String path, BookFormat format})>[];
+    final found = <({StorageEntry entry, String path, String folder, BookFormat format})>[];
 
-    Future<void> walk(String uri, String prefix) async {
+    Future<void> walk(String uri) async {
       for (final entry in await storage.list(uri)) {
-        final path = '$prefix${entry.name}';
-        if (entry.name.startsWith('.')) continue;
-        if (entry.isDir) {
-          try {
-            await walk(entry.uri, '$path/');
-          } catch (_) {
-            result.complete = false;
-          }
-        } else if (formatOf(entry.name) case final format?) {
-          found.add((entry: entry, path: path, format: format));
+        if (entry.isDir || entry.name.startsWith('.')) continue;
+        if (formatOf(entry.name) case final format?) {
+          found.add((entry: entry, path: entry.name, folder: uri, format: format));
         }
       }
     }
@@ -73,7 +67,7 @@ class LibraryScanner {
     var read = 0;
     for (final uri in folderUris) {
       try {
-        await walk(uri, '');
+        await walk(uri);
         read++;
       } catch (error) {
         failure = error;
@@ -88,15 +82,16 @@ class LibraryScanner {
     final known = {for (final file in await files.all()) file.uri: file};
     final ignored = await books.ignored();
     for (var i = 0; i < found.length; i++) {
-      final (:entry, :path, :format) = found[i];
+      final (:entry, :path, :folder, :format) = found[i];
       final previous = known[entry.uri];
       if (ignored.files.contains(BookRepository.fileKey(entry.uri, entry.size, entry.modifiedAt))) {
         result.ignored++;
       } else if (previous != null && previous.size == entry.size && previous.modifiedAt == entry.modifiedAt) {
         result.unchanged++;
+        if (previous.folderUri != folder) await files.setFolder(entry.uri, folder);
       } else {
         try {
-          await _import(entry, path, format, previous, result);
+          await _import(entry, path, folder, format, previous, result);
         } catch (_) {
           result.failed++;
         }
@@ -115,6 +110,7 @@ class LibraryScanner {
   Future<void> _import(
     StorageEntry entry,
     String path,
+    String folder,
     BookFormat format,
     BookFile? previous,
     ScanResult result,
@@ -166,6 +162,7 @@ class LibraryScanner {
         relativePath: path,
         size: entry.size,
         modifiedAt: entry.modifiedAt,
+        folderUri: folder,
       );
     } finally {
       if (await temp.exists()) await temp.delete();

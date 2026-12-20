@@ -10,6 +10,8 @@ class FileRepository {
 
   Future<List<BookFile>> all() => _db.select(_db.bookFiles).get();
 
+  Stream<List<BookFile>> watchAll() => _db.select(_db.bookFiles).watch();
+
   Future<List<BookFile>> ofBook(String bookId) =>
       (_db.select(_db.bookFiles)..where((f) => f.bookId.equals(bookId))).get();
 
@@ -19,6 +21,7 @@ class FileRepository {
     required String relativePath,
     required int size,
     required int modifiedAt,
+    String? folderUri,
   }) => _db
       .into(_db.bookFiles)
       .insertOnConflictUpdate(
@@ -28,8 +31,13 @@ class FileRepository {
           relativePath: relativePath,
           size: size,
           modifiedAt: modifiedAt,
+          folderUri: Value(folderUri),
         ),
       );
+
+  Future<void> setFolder(String uri, String folderUri) => (_db.update(
+    _db.bookFiles,
+  )..where((f) => f.uri.equals(uri))).write(BookFilesCompanion(folderUri: Value(folderUri)));
 
   Future<void> remove(Iterable<String> uris) => (_db.delete(_db.bookFiles)..where((f) => f.uri.isIn(uris))).go();
 

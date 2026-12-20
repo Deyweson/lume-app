@@ -983,8 +983,17 @@ class $BookFilesTable extends BookFiles with TableInfo<$BookFilesTable, BookFile
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _folderUriMeta = const VerificationMeta('folderUri');
   @override
-  List<GeneratedColumn> get $columns => [uri, bookId, relativePath, size, modifiedAt];
+  late final GeneratedColumn<String> folderUri = GeneratedColumn<String>(
+    'folder_uri',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [uri, bookId, relativePath, size, modifiedAt, folderUri];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1019,6 +1028,9 @@ class $BookFilesTable extends BookFiles with TableInfo<$BookFilesTable, BookFile
     } else if (isInserting) {
       context.missing(_modifiedAtMeta);
     }
+    if (data.containsKey('folder_uri')) {
+      context.handle(_folderUriMeta, folderUri.isAcceptableOrUnknown(data['folder_uri']!, _folderUriMeta));
+    }
     return context;
   }
 
@@ -1033,6 +1045,7 @@ class $BookFilesTable extends BookFiles with TableInfo<$BookFilesTable, BookFile
       relativePath: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}relative_path'])!,
       size: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}size'])!,
       modifiedAt: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}modified_at'])!,
+      folderUri: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}folder_uri']),
     );
   }
 
@@ -1048,12 +1061,16 @@ class BookFile extends DataClass implements Insertable<BookFile> {
   final String relativePath;
   final int size;
   final int modifiedAt;
+
+  /// Pasta da biblioteca (das Configurações) de onde o arquivo veio; nulo até a próxima varredura.
+  final String? folderUri;
   const BookFile({
     required this.uri,
     required this.bookId,
     required this.relativePath,
     required this.size,
     required this.modifiedAt,
+    this.folderUri,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1063,6 +1080,9 @@ class BookFile extends DataClass implements Insertable<BookFile> {
     map['relative_path'] = Variable<String>(relativePath);
     map['size'] = Variable<int>(size);
     map['modified_at'] = Variable<int>(modifiedAt);
+    if (!nullToAbsent || folderUri != null) {
+      map['folder_uri'] = Variable<String>(folderUri);
+    }
     return map;
   }
 
@@ -1073,6 +1093,7 @@ class BookFile extends DataClass implements Insertable<BookFile> {
       relativePath: Value(relativePath),
       size: Value(size),
       modifiedAt: Value(modifiedAt),
+      folderUri: folderUri == null && nullToAbsent ? const Value.absent() : Value(folderUri),
     );
   }
 
@@ -1084,6 +1105,7 @@ class BookFile extends DataClass implements Insertable<BookFile> {
       relativePath: serializer.fromJson<String>(json['relativePath']),
       size: serializer.fromJson<int>(json['size']),
       modifiedAt: serializer.fromJson<int>(json['modifiedAt']),
+      folderUri: serializer.fromJson<String?>(json['folderUri']),
     );
   }
   @override
@@ -1095,15 +1117,24 @@ class BookFile extends DataClass implements Insertable<BookFile> {
       'relativePath': serializer.toJson<String>(relativePath),
       'size': serializer.toJson<int>(size),
       'modifiedAt': serializer.toJson<int>(modifiedAt),
+      'folderUri': serializer.toJson<String?>(folderUri),
     };
   }
 
-  BookFile copyWith({String? uri, String? bookId, String? relativePath, int? size, int? modifiedAt}) => BookFile(
+  BookFile copyWith({
+    String? uri,
+    String? bookId,
+    String? relativePath,
+    int? size,
+    int? modifiedAt,
+    Value<String?> folderUri = const Value.absent(),
+  }) => BookFile(
     uri: uri ?? this.uri,
     bookId: bookId ?? this.bookId,
     relativePath: relativePath ?? this.relativePath,
     size: size ?? this.size,
     modifiedAt: modifiedAt ?? this.modifiedAt,
+    folderUri: folderUri.present ? folderUri.value : this.folderUri,
   );
   BookFile copyWithCompanion(BookFilesCompanion data) {
     return BookFile(
@@ -1112,6 +1143,7 @@ class BookFile extends DataClass implements Insertable<BookFile> {
       relativePath: data.relativePath.present ? data.relativePath.value : this.relativePath,
       size: data.size.present ? data.size.value : this.size,
       modifiedAt: data.modifiedAt.present ? data.modifiedAt.value : this.modifiedAt,
+      folderUri: data.folderUri.present ? data.folderUri.value : this.folderUri,
     );
   }
 
@@ -1122,13 +1154,14 @@ class BookFile extends DataClass implements Insertable<BookFile> {
           ..write('bookId: $bookId, ')
           ..write('relativePath: $relativePath, ')
           ..write('size: $size, ')
-          ..write('modifiedAt: $modifiedAt')
+          ..write('modifiedAt: $modifiedAt, ')
+          ..write('folderUri: $folderUri')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(uri, bookId, relativePath, size, modifiedAt);
+  int get hashCode => Object.hash(uri, bookId, relativePath, size, modifiedAt, folderUri);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1137,7 +1170,8 @@ class BookFile extends DataClass implements Insertable<BookFile> {
           other.bookId == this.bookId &&
           other.relativePath == this.relativePath &&
           other.size == this.size &&
-          other.modifiedAt == this.modifiedAt);
+          other.modifiedAt == this.modifiedAt &&
+          other.folderUri == this.folderUri);
 }
 
 class BookFilesCompanion extends UpdateCompanion<BookFile> {
@@ -1146,6 +1180,7 @@ class BookFilesCompanion extends UpdateCompanion<BookFile> {
   final Value<String> relativePath;
   final Value<int> size;
   final Value<int> modifiedAt;
+  final Value<String?> folderUri;
   final Value<int> rowid;
   const BookFilesCompanion({
     this.uri = const Value.absent(),
@@ -1153,6 +1188,7 @@ class BookFilesCompanion extends UpdateCompanion<BookFile> {
     this.relativePath = const Value.absent(),
     this.size = const Value.absent(),
     this.modifiedAt = const Value.absent(),
+    this.folderUri = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BookFilesCompanion.insert({
@@ -1161,6 +1197,7 @@ class BookFilesCompanion extends UpdateCompanion<BookFile> {
     required String relativePath,
     required int size,
     required int modifiedAt,
+    this.folderUri = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : uri = Value(uri),
        bookId = Value(bookId),
@@ -1173,6 +1210,7 @@ class BookFilesCompanion extends UpdateCompanion<BookFile> {
     Expression<String>? relativePath,
     Expression<int>? size,
     Expression<int>? modifiedAt,
+    Expression<String>? folderUri,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1181,6 +1219,7 @@ class BookFilesCompanion extends UpdateCompanion<BookFile> {
       if (relativePath != null) 'relative_path': relativePath,
       if (size != null) 'size': size,
       if (modifiedAt != null) 'modified_at': modifiedAt,
+      if (folderUri != null) 'folder_uri': folderUri,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1191,6 +1230,7 @@ class BookFilesCompanion extends UpdateCompanion<BookFile> {
     Value<String>? relativePath,
     Value<int>? size,
     Value<int>? modifiedAt,
+    Value<String?>? folderUri,
     Value<int>? rowid,
   }) {
     return BookFilesCompanion(
@@ -1199,6 +1239,7 @@ class BookFilesCompanion extends UpdateCompanion<BookFile> {
       relativePath: relativePath ?? this.relativePath,
       size: size ?? this.size,
       modifiedAt: modifiedAt ?? this.modifiedAt,
+      folderUri: folderUri ?? this.folderUri,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1221,6 +1262,9 @@ class BookFilesCompanion extends UpdateCompanion<BookFile> {
     if (modifiedAt.present) {
       map['modified_at'] = Variable<int>(modifiedAt.value);
     }
+    if (folderUri.present) {
+      map['folder_uri'] = Variable<String>(folderUri.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1235,6 +1279,7 @@ class BookFilesCompanion extends UpdateCompanion<BookFile> {
           ..write('relativePath: $relativePath, ')
           ..write('size: $size, ')
           ..write('modifiedAt: $modifiedAt, ')
+          ..write('folderUri: $folderUri, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3050,6 +3095,7 @@ typedef $$BookFilesTableCreateCompanionBuilder = BookFilesCompanion Function({
   required String relativePath,
   required int size,
   required int modifiedAt,
+  Value<String?> folderUri,
   Value<int> rowid,
 });
 typedef $$BookFilesTableUpdateCompanionBuilder = BookFilesCompanion Function({
@@ -3058,6 +3104,7 @@ typedef $$BookFilesTableUpdateCompanionBuilder = BookFilesCompanion Function({
   Value<String> relativePath,
   Value<int> size,
   Value<int> modifiedAt,
+  Value<String?> folderUri,
   Value<int> rowid,
 });
 
@@ -3093,6 +3140,9 @@ class $$BookFilesTableFilterComposer extends Composer<_$AppDatabase, $BookFilesT
 
   ColumnFilters<int> get modifiedAt =>
       $composableBuilder(column: $table.modifiedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get folderUri =>
+      $composableBuilder(column: $table.folderUri, builder: (column) => ColumnFilters(column));
 
   $$BooksTableFilterComposer get bookId {
     final $$BooksTableFilterComposer composer = $composerBuilder(
@@ -3133,6 +3183,9 @@ class $$BookFilesTableOrderingComposer extends Composer<_$AppDatabase, $BookFile
   ColumnOrderings<int> get modifiedAt =>
       $composableBuilder(column: $table.modifiedAt, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get folderUri =>
+      $composableBuilder(column: $table.folderUri, builder: (column) => ColumnOrderings(column));
+
   $$BooksTableOrderingComposer get bookId {
     final $$BooksTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3168,6 +3221,8 @@ class $$BookFilesTableAnnotationComposer extends Composer<_$AppDatabase, $BookFi
   GeneratedColumn<int> get size => $composableBuilder(column: $table.size, builder: (column) => column);
 
   GeneratedColumn<int> get modifiedAt => $composableBuilder(column: $table.modifiedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get folderUri => $composableBuilder(column: $table.folderUri, builder: (column) => column);
 
   $$BooksTableAnnotationComposer get bookId {
     final $$BooksTableAnnotationComposer composer = $composerBuilder(
@@ -3218,6 +3273,7 @@ class $$BookFilesTableTableManager
                 Value<String> relativePath = const Value.absent(),
                 Value<int> size = const Value.absent(),
                 Value<int> modifiedAt = const Value.absent(),
+                Value<String?> folderUri = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BookFilesCompanion(
                 uri: uri,
@@ -3225,6 +3281,7 @@ class $$BookFilesTableTableManager
                 relativePath: relativePath,
                 size: size,
                 modifiedAt: modifiedAt,
+                folderUri: folderUri,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3234,6 +3291,7 @@ class $$BookFilesTableTableManager
                 required String relativePath,
                 required int size,
                 required int modifiedAt,
+                Value<String?> folderUri = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BookFilesCompanion.insert(
                 uri: uri,
@@ -3241,6 +3299,7 @@ class $$BookFilesTableTableManager
                 relativePath: relativePath,
                 size: size,
                 modifiedAt: modifiedAt,
+                folderUri: folderUri,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

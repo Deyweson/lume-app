@@ -5,13 +5,27 @@ import 'package:get/get.dart';
 import '../../app/routes/app_pages.dart';
 import '../../data/database/database.dart';
 import '../../data/repositories/book_repository.dart';
+import '../../data/repositories/file_repository.dart';
+import '../../data/repositories/settings_repository.dart';
 import '../../data/repositories/reading_repository.dart';
 
+/// Se o texto da busca aparece no título ou no autor.
+bool bookMatches(Book book, String query) {
+  final text = query.trim().toLowerCase();
+  return text.isEmpty || book.title.toLowerCase().contains(text) || book.author.toLowerCase().contains(text);
+}
+
 class LibraryController extends GetxController {
-  LibraryController(this._books, this._reading);
+  LibraryController(this._books, this._reading, this._files, this._settings);
 
   final BookRepository _books;
   final ReadingRepository _reading;
+  final FileRepository _files;
+  final SettingsRepository _settings;
+
+  /// Pastas escolhidas nas Configurações e os arquivos de cada livro, para agrupar por pasta.
+  final folders = <LibraryFolder>[].obs;
+  final files = <BookFile>[].obs;
 
   final books = <Book>[].obs;
   final secondsByBook = <String, int>{}.obs;
@@ -26,14 +40,26 @@ class LibraryController extends GetxController {
   void toggleStatus(ReadingStatus value) => status.value = status.value == value ? null : value;
   StreamSubscription<List<Book>>? _subscription;
   StreamSubscription<List<ReadingSession>>? _sessionsSubscription;
+  StreamSubscription<Map<String, String>>? _foldersSubscription;
+  StreamSubscription<List<BookFile>>? _filesSubscription;
 
-  List<Book> get shelf => books.where((b) => !b.fileMissing).toList();
+  /// Livros com arquivo, em ordem alfabética.
+  List<Book> get shelf =>
+      books.where((b) => !b.fileMissing).toList()
+        ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+
+  /// Livros que estão dentro da pasta [uri], em ordem alfabética.
+  List<Book> booksIn(String uri) {
+    final ids = {
+      for (final file in files)
+        if (file.folderUri == uri) file.bookId,
+    };
+    return shelf.where((b) => ids.contains(b.id)).toList();
+  }
+
   List<Book> get removed => books.where((b) => b.fileMissing).toList();
 
-  bool _matches(Book book) {
-    final text = query.value.trim().toLowerCase();
-    return text.isEmpty || book.title.toLowerCase().contains(text) || book.author.toLowerCase().contains(text);
-  }
+  bool _matches(Book book) => bookMatches(book, query.value);
 
   /// Estante e histórico depois da busca.
   List<Book> get foundShelf =>
@@ -58,6 +84,10 @@ class LibraryController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    _foldersSubscription = _settings.watch().listen(
+      (values) => folders.assignAll(SettingsRepository.foldersFrom(values)),
+    );
+    _filesSubscription = _files.watchAll().listen(files.assignAll);
     _subscription = _books.watchAll().listen(books.assignAll);
     _sessionsSubscription = _reading.watchSessions().listen((sessions) {
       final totals = <String, int>{};
@@ -76,6 +106,8 @@ class LibraryController extends GetxController {
   void onClose() {
     _subscription?.cancel();
     _sessionsSubscription?.cancel();
+    _foldersSubscription?.cancel();
+    _filesSubscription?.cancel();
     super.onClose();
   }
 }

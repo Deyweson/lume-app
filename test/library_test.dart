@@ -21,6 +21,8 @@ void main() {
   late FakeStorage storage;
   late Directory dir;
   late LibraryScanner scanner;
+  // Duas pastas da biblioteca: a raiz e "classicos". O que está dentro de "classicos/sub" não é lido.
+  const folders = ['', 'classicos'];
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
@@ -28,7 +30,8 @@ void main() {
     files = FileRepository(db);
     storage = FakeStorage()
       ..put('dom.epub', buildEpub())
-      ..put('classicos/sub/grande.pdf', buildPdf())
+      ..put('classicos/grande.pdf', buildPdf())
+      ..put('classicos/sub/escondido.epub', buildEpub())
       ..put('leia-me.txt', buildPdf());
     dir = Directory.systemTemp.createTempSync('lume');
     scanner = LibraryScanner(
@@ -53,8 +56,8 @@ void main() {
 
   Future<Book> bookTitled(String title) async => (await books.all()).singleWhere((b) => b.title == title);
 
-  test('importa EPUB e PDF das subpastas, com título, autor e capa', () async {
-    final result = await scanner.scan(['']);
+  test('importa EPUB e PDF das pastas escolhidas, com título, autor e capa', () async {
+    final result = await scanner.scan(folders);
     expect(result.added, 2);
     final epub = await bookTitled('Dom Casmurro');
     expect(epub.author, 'Machado de Assis');
@@ -62,16 +65,41 @@ void main() {
     expect((await bookTitled('Grande Sertao')).author, 'Guimaraes Rosa');
   });
 
+  test('não lê pastas dentro das pastas escolhidas e guarda a pasta de cada livro', () async {
+    await scanner.scan(folders);
+    final all = await books.all();
+    expect(all.map((b) => b.title), isNot(contains('Escondido')));
+    expect(all.length, 2);
+    final byUri = {for (final f in await files.all()) f.uri: f.folderUri};
+    expect(byUri, {'dom.epub': '', 'classicos/grande.pdf': 'classicos'});
+  });
+
+  test('livro de subpasta de uma varredura antiga some da estante ao varrer sem recursão', () async {
+    final sub = FakeStorage()..put('sub/velho.epub', buildEpub());
+    final old = LibraryScanner(
+      books: books,
+      files: files,
+      storage: sub,
+      coversDir: Directory('${dir.path}/covers'),
+      tempDir: Directory('${dir.path}/tmp'),
+    );
+    await old.scan(['sub']);
+    expect((await books.all()).single.fileMissing, isFalse);
+    await old.scan(['']);
+    expect((await books.all()).single.fileMissing, isTrue);
+  });
+
   test('não duplica ao varrer de novo, copiar ou mover o arquivo', () async {
-    await scanner.scan(['']);
+    final more = [...folders, 'copia', 'outra'];
+    await scanner.scan(more);
     final id = (await bookTitled('Dom Casmurro')).id;
-    expect((await scanner.scan([''])).added, 0);
+    expect((await scanner.scan(more)).added, 0);
 
     storage.put('copia/dom (1).epub', buildEpub());
-    await scanner.scan(['']);
+    await scanner.scan(more);
     storage.files['outra/renomeado.epub'] = storage.files.remove('dom.epub')!;
     storage.files.remove('copia/dom (1).epub');
-    await scanner.scan(['']);
+    await scanner.scan(more);
 
     expect((await books.all()).length, 2);
     final book = await bookTitled('Dom Casmurro');
@@ -80,7 +108,7 @@ void main() {
   });
 
   test('arquivo apagado mantém os dados e o histórico volta quando ele reaparece', () async {
-    await scanner.scan(['']);
+    await scanner.scan(folders);
     final id = (await bookTitled('Dom Casmurro')).id;
     await books.saveDetails(
       id,
@@ -96,7 +124,7 @@ void main() {
     }
 
     final bytes = storage.files.remove('dom.epub')!;
-    expect((await scanner.scan([''])).missing, 1);
+    expect((await scanner.scan(folders)).missing, 1);
     final gone = await bookTitled('Dom Casmurro');
     expect(gone.fileMissing, isTrue);
     expect(gone.author, 'Machado de Assis');
@@ -108,22 +136,22 @@ void main() {
     expect((await reading.sessions()).single.seconds, 60);
 
     storage.files['dom.epub'] = bytes;
-    await scanner.scan(['']);
+    await scanner.scan(folders);
     expect((await books.all()).length, 2);
     expect((await bookTitled('Dom Casmurro')).id, id);
     expect((await bookTitled('Dom Casmurro')).fileMissing, isFalse);
   });
 
-  test('subpasta ilegível não marca livros como apagados', () async {
-    await scanner.scan(['']);
+  test('pasta ilegível não marca livros como apagados', () async {
+    await scanner.scan(folders);
     storage.brokenFolders.add('classicos');
-    final result = await scanner.scan(['']);
+    final result = await scanner.scan(folders);
     expect(result.complete, isFalse);
     expect(result.missing, 0);
   });
 
   test('abrir um livro cujo arquivo sumiu marca como apagado', () async {
-    await scanner.scan(['']);
+    await scanner.scan(folders);
     final store = BookFileStore(files: files, storage: storage, cacheDir: Directory('${dir.path}/books'));
     final book = await bookTitled('Dom Casmurro');
     final local = await store.open(book);
@@ -136,7 +164,7 @@ void main() {
   });
 
   test('excluir o livro apaga todos os dados dele e preserva os outros', () async {
-    await scanner.scan(['']);
+    await scanner.scan(folders);
     final store = BookFileStore(files: files, storage: storage, cacheDir: Directory('${dir.path}/books'));
     final book = await bookTitled('Dom Casmurro');
     final other = (await books.all()).firstWhere((b) => b.id != book.id);
@@ -174,19 +202,19 @@ void main() {
     expect(await files.ofBook(other.id), isNotEmpty);
 
     // O arquivo continua na pasta, mas a varredura o ignora.
-    final again = await scanner.scan(['']);
+    final again = await scanner.scan(folders);
     expect(again.ignored, 1);
     expect(await books.findByFingerprint(book.fingerprint), isNull);
     expect((await books.all()).length, 1);
 
     // Mesmo conteúdo em outro lugar também é ignorado.
     storage.put('copia.epub', buildEpub());
-    await scanner.scan(['']);
+    await scanner.scan(folders);
     expect(await books.findByFingerprint(book.fingerprint), isNull);
   });
 
   test('perder a permissão não marca o livro como apagado', () async {
-    await scanner.scan(['']);
+    await scanner.scan(folders);
     storage.access = false;
     final store = BookFileStore(files: files, storage: storage, cacheDir: Directory('${dir.path}/books'));
     expect(await store.open(await bookTitled('Dom Casmurro')), isNull);
@@ -209,7 +237,7 @@ void main() {
   });
 
   test('status, datas, conclusão automática e validação da nota', () async {
-    await scanner.scan(['']);
+    await scanner.scan(folders);
     final id = (await bookTitled('Dom Casmurro')).id;
     await books.markOpened(id);
     var book = (await books.find(id))!;
