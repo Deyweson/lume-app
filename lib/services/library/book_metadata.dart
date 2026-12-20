@@ -11,6 +11,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:xml/xml.dart';
 
 import '../../data/database/database.dart';
+import 'comic_archive.dart';
 
 const unknownAuthor = 'Autor desconhecido';
 
@@ -33,6 +34,7 @@ Future<String> fingerprintOf(File file) {
 Future<BookMetadata> readMetadata(File file, BookFormat format) async {
   final path = file.path;
   if (format == BookFormat.epub) return Isolate.run(() => readEpubMetadata(path));
+  if (format == BookFormat.comic) return readComicMetadata(path);
 
   final info = await Isolate.run(() => readPdfInfo(File(path).readAsBytesSync()));
   return BookMetadata(title: info.title, author: info.author, cover: await _renderPdfCover(path));
@@ -151,5 +153,19 @@ Future<Uint8List?> _renderPdfCover(String path) async {
     return null; // PDF protegido ou corrompido: fica sem capa.
   } finally {
     await document?.dispose();
+  }
+}
+
+/// HQ não traz título nem autor; a capa é a primeira página.
+Future<BookMetadata> readComicMetadata(String path) async {
+  try {
+    final pages = await listComicPages(path);
+    if (pages.isEmpty) return const BookMetadata();
+    return BookMetadata(
+      cover: await readComicPage(path, pages.first),
+      coverExtension: p.posix.extension(pages.first).replaceFirst('.', '').toLowerCase(),
+    );
+  } catch (_) {
+    return const BookMetadata(); // Arquivo corrompido ou protegido: fica sem capa.
   }
 }

@@ -42,6 +42,7 @@ class LibraryScanner {
   static BookFormat? formatOf(String name) => switch (p.extension(name).toLowerCase()) {
     '.epub' => BookFormat.epub,
     '.pdf' => BookFormat.pdf,
+    '.cbz' || '.cbr' => BookFormat.comic,
     _ => null,
   };
 

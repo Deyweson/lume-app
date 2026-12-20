@@ -42,7 +42,8 @@ class FolderPickerController extends GetxController {
       );
       bookCount.value = entries.where((e) {
         final file = e.name.toLowerCase();
-        return !e.isDir && (file.endsWith('.epub') || file.endsWith('.pdf'));
+        return !e.isDir &&
+            (file.endsWith('.epub') || file.endsWith('.pdf') || file.endsWith('.cbz') || file.endsWith('.cbr'));
       }).length;
     } catch (_) {
       if (path.value == folder) failed.value = true;

@@ -74,7 +74,7 @@ class LibraryPage extends GetView<LibraryController> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text('Estante', style: text.headlineSmall),
-                        Text('EPUB & PDF', style: text.labelSmall),
+                        Text('EPUB, PDF & HQ', style: text.labelSmall),
                       ],
                     ),
                     const SizedBox(height: 16),
