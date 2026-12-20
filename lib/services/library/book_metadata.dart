@@ -159,11 +159,11 @@ Future<Uint8List?> _renderPdfCover(String path) async {
 /// HQ não traz título nem autor; a capa é a primeira página.
 Future<BookMetadata> readComicMetadata(String path) async {
   try {
-    final pages = await listComicPages(path);
-    if (pages.isEmpty) return const BookMetadata();
+    final cover = await readComicCover(path);
+    if (cover == null) return const BookMetadata();
     return BookMetadata(
-      cover: await readComicPage(path, pages.first),
-      coverExtension: p.posix.extension(pages.first).replaceFirst('.', '').toLowerCase(),
+      cover: cover.bytes,
+      coverExtension: p.posix.extension(cover.name).replaceFirst('.', '').toLowerCase(),
     );
   } catch (_) {
     return const BookMetadata(); // Arquivo corrompido ou protegido: fica sem capa.

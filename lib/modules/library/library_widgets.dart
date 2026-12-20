@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -237,6 +239,15 @@ class HistoryRow extends StatelessWidget {
   }
 }
 
+/// Espera o usuário parar de digitar um instante antes de filtrar centenas de livros.
+ValueChanged<String> _debounced(ValueChanged<String> action) {
+  Timer? timer;
+  return (value) {
+    timer?.cancel();
+    timer = Timer(const Duration(milliseconds: 200), () => action(value));
+  };
+}
+
 /// Busca e chips de status; quem usa guarda o texto e o status.
 class SearchAndStatus extends StatelessWidget {
   const SearchAndStatus({
@@ -255,7 +266,7 @@ class SearchAndStatus extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 8,
     children: [
-      SearchField(onChanged: (value) => query.value = value, hint: hint),
+      SearchField(onChanged: _debounced((value) => query.value = value), hint: hint),
       Obx(
         () => Wrap(
           spacing: 8,
@@ -312,6 +323,9 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
+/// Colunas da grade de capas para uma largura útil de [extent] (cada capa tem uns 140 de largura).
+int shelfColumns(double extent) => (extent / (140 + 16)).ceil().clamp(1, 20);
+
 /// Grade de capas, com as colunas escolhidas pela largura. Capa 2:3 mais o texto, sem sobra.
 class BookGridSliver extends StatelessWidget {
   const BookGridSliver({super.key, required this.books, required this.onTap, required this.onLongPress});
@@ -324,7 +338,7 @@ class BookGridSliver extends StatelessWidget {
   Widget build(BuildContext context) => SliverLayoutBuilder(
     builder: (context, constraints) {
       const spacing = 16.0;
-      final columns = (constraints.crossAxisExtent / (140 + spacing)).ceil().clamp(1, 20);
+      final columns = shelfColumns(constraints.crossAxisExtent);
       final itemWidth = (constraints.crossAxisExtent - spacing * (columns - 1)) / columns;
       final textHeight = MediaQuery.textScalerOf(context).scale(60) + 8;
       return SliverGrid.builder(

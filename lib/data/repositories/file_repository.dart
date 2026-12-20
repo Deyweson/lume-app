@@ -39,6 +39,12 @@ class FileRepository {
     _db.bookFiles,
   )..where((f) => f.uri.equals(uri))).write(BookFilesCompanion(folderUri: Value(folderUri)));
 
+  /// Tira o livro de "removido" assim que um arquivo dele é encontrado, sem esperar o fim da varredura.
+  Future<void> markPresent(String bookId) =>
+      (_db.update(_db.books)..where((b) => b.id.equals(bookId) & b.fileMissing.equals(true))).write(
+        const BooksCompanion(fileMissing: Value(false)),
+      );
+
   Future<void> remove(Iterable<String> uris) => (_db.delete(_db.bookFiles)..where((f) => f.uri.isIn(uris))).go();
 
   /// Marca como ausentes os livros sem nenhum arquivo, e o contrário.

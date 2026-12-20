@@ -33,9 +33,20 @@ class BookCover extends StatelessWidget {
       ),
     );
     final path = book.coverPath;
+    // Decodifica já no tamanho em que a capa aparece: o arquivo grande não ocupa memória nem trava a rolagem.
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    Widget cover(double? displayWidth) => Image.file(
+      File(path!),
+      fit: BoxFit.cover,
+      cacheWidth: displayWidth == null || !displayWidth.isFinite ? null : (displayWidth * pixelRatio).ceil(),
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) => placeholder,
+    );
     final image = path == null
         ? placeholder
-        : Image.file(File(path), fit: BoxFit.cover, errorBuilder: (_, _, _) => placeholder);
+        : width != null && width!.isFinite
+        ? cover(width)
+        : LayoutBuilder(builder: (context, box) => cover(box.maxWidth));
 
     return Container(
       width: width,
@@ -46,7 +57,46 @@ class BookCover extends StatelessWidget {
         boxShadow: featured ? const [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 3))] : null,
       ),
       clipBehavior: Clip.antiAlias,
-      child: image,
+      child: book.status == ReadingStatus.finished
+          ? Stack(
+              fit: StackFit.passthrough,
+              children: [
+                image,
+                _FinishedBadge(width: width),
+              ],
+            )
+          : image,
+    );
+  }
+}
+
+/// Selo de visto sobre a capa dos livros concluídos; menor nas capas pequenas.
+class _FinishedBadge extends StatelessWidget {
+  const _FinishedBadge({this.width});
+
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final small = width != null && width!.isFinite && width! < 80;
+    final size = small ? 16.0 : 26.0;
+    return Positioned(
+      top: small ? 3 : 6,
+      right: small ? 3 : 6,
+      child: Semantics(
+        label: 'Concluído',
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: scheme.primary,
+            shape: BoxShape.circle,
+            border: Border.all(color: scheme.surface, width: small ? 1 : 1.5),
+          ),
+          child: Icon(Icons.check, size: size * 0.65, color: scheme.onPrimary),
+        ),
+      ),
     );
   }
 }

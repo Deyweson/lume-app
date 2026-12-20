@@ -15,6 +15,7 @@ import 'support/fake_storage.dart';
 import 'support/fixtures.dart';
 
 void main() {
+  watchAllTests();
   late AppDatabase db;
   late BookRepository books;
   late FileRepository files;
@@ -87,6 +88,37 @@ void main() {
     expect((await books.all()).single.fileMissing, isFalse);
     await old.scan(['']);
     expect((await books.all()).single.fileMissing, isTrue);
+  });
+
+  test('livro removido volta para a estante assim que é encontrado, antes de a varredura acabar', () async {
+    await scanner.scan(folders);
+    final saved = Map.of(storage.files);
+    storage.files.clear();
+    await scanner.scan(folders);
+    expect((await books.all()).every((b) => b.fileMissing), isTrue);
+
+    storage.files.addAll(saved);
+    final spy = _SpyStorage(storage, () async => (await books.all()).where((b) => !b.fileMissing).length);
+    final other = LibraryScanner(
+      books: books,
+      files: files,
+      storage: spy,
+      coversDir: Directory('${dir.path}/covers'),
+      tempDir: Directory('${dir.path}/tmp'),
+      concurrency: 1,
+    );
+    await other.scan(folders);
+    // Ao copiar o 2º arquivo, o 1º livro já estava de volta na estante.
+    expect(spy.visibleAtCopy, [0, 1]);
+  });
+
+  test('cópias do mesmo livro importadas ao mesmo tempo geram um livro só', () async {
+    for (var i = 0; i < 6; i++) {
+      storage.put('copias/dom$i.epub', buildEpub());
+    }
+    await scanner.scan([...folders, 'copias']);
+    expect((await books.all()).where((b) => b.title == 'Dom Casmurro').length, 1);
+    expect((await files.all()).where((f) => f.folderUri == 'copias').length, 6);
   });
 
   test('não duplica ao varrer de novo, copiar ou mover o arquivo', () async {
@@ -251,5 +283,51 @@ void main() {
     expect(book.position, 'epubcfi(/6/4)');
 
     expect(() => books.saveDetails(id, status: ReadingStatus.none, rating: 6), throwsArgumentError);
+  });
+}
+
+/// Repassa tudo ao [FakeStorage] e anota quantos livros estavam visíveis a cada cópia.
+class _SpyStorage implements StorageGateway {
+  _SpyStorage(this.inner, this.visible);
+
+  final FakeStorage inner;
+  final Future<int> Function() visible;
+  final visibleAtCopy = <int>[];
+
+  @override
+  Future<void> copyToFile(String uri, String path) async {
+    visibleAtCopy.add(await visible());
+    await inner.copyToFile(uri, path);
+  }
+
+  @override
+  Future<bool> exists(String uri) => inner.exists(uri);
+  @override
+  Future<bool> hasDeviceAccess() => inner.hasDeviceAccess();
+  @override
+  Future<List<StorageEntry>> list(String uri) => inner.list(uri);
+  @override
+  Future<StorageEntry?> pickFolder() => inner.pickFolder();
+  @override
+  Future<bool> requestDeviceAccess() => inner.requestDeviceAccess();
+}
+
+void watchAllTests() {
+  test('watchAll traz os livros completos, menos o índice de localizações do EPUB', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final books = BookRepository(db);
+    final book = await books.create(fingerprint: 'f', title: 'Dom', author: 'M', format: BookFormat.comic);
+    await books.saveEpubLocations(book.id, '{"grande":"indice"}');
+    await books.markOpened(book.id);
+
+    final listed = (await books.watchAll().first).single;
+    expect(listed.id, book.id);
+    expect(listed.title, 'Dom');
+    expect(listed.format, BookFormat.comic);
+    expect(listed.lastOpenedAt, isNotNull);
+    expect(listed.status, ReadingStatus.reading);
+    expect(listed.epubLocations, isNull);
+    expect((await books.find(book.id))!.epubLocations, '{"grande":"indice"}');
   });
 }

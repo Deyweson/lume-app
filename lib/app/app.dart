@@ -18,6 +18,9 @@ class LumeApp extends StatelessWidget {
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      // Transição curta: telas com muitas capas ficam prontas antes de a animação acabar.
+      defaultTransition: Transition.fadeIn,
+      transitionDuration: const Duration(milliseconds: 180),
       initialRoute: Routes.home,
       getPages: AppPages.pages,
     ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:get/get.dart';
@@ -9,8 +10,10 @@ import '../../data/repositories/book_repository.dart';
 import '../../data/repositories/file_repository.dart';
 import '../../data/repositories/reading_repository.dart';
 import '../../data/repositories/settings_repository.dart';
+import '../../modules/library/library_controller.dart';
 import '../../services/ads/ad_service.dart';
 import '../../services/library/book_file_store.dart';
+import '../../services/library/cover_thumbnail.dart';
 import '../../services/library/library_scanner.dart';
 import '../../services/library/scan_progress.dart';
 import '../../services/library/storage_gateway.dart';
@@ -26,10 +29,11 @@ class InitialBinding {
     final db = Get.put(AppDatabase(), permanent: true);
     final books = Get.put(BookRepository(db), permanent: true);
     final files = Get.put(FileRepository(db), permanent: true);
-    Get.put(ReadingRepository(db), permanent: true);
+    final reading = Get.put(ReadingRepository(db), permanent: true);
     final settings = Get.put(SettingsRepository(db), permanent: true);
     await Get.put(ThemeController(settings), permanent: true).load();
     final storage = Get.put<StorageGateway>(AndroidStorageGateway(), permanent: true);
+    Get.put(LibraryController(books, reading, files, settings), permanent: true);
     Get.put(ScanProgress(), permanent: true);
     Get.put(
       LibraryScanner(
@@ -45,5 +49,12 @@ class InitialBinding {
       BookFileStore(files: files, storage: storage, cacheDir: Directory(p.join(cache.path, 'books'))),
       permanent: true,
     );
+
+    // Capas guardadas antes de serem reduzidas: encolhe uma vez, em segundo plano.
+    unawaited(() async {
+      if (await settings.get('coversJpeg') == '1') return;
+      await shrinkSavedCovers(Directory(p.join(support.path, 'covers')));
+      await settings.set('coversJpeg', '1');
+    }());
   }
 }

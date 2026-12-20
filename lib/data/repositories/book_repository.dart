@@ -13,7 +13,17 @@ class BookRepository {
   final AppDatabase _db;
   final DateTime Function() _now;
 
-  Stream<List<Book>> watchAll() => (_db.select(_db.books)..orderBy([(b) => OrderingTerm.asc(b.title)])).watch();
+  /// Todos os livros, sem o índice de localizações do EPUB (pesado e só o leitor usa; vem nulo aqui).
+  Stream<List<Book>> watchAll() {
+    final columns = [
+      for (final c in _db.books.$columns)
+        if (c != _db.books.epubLocations) c.name,
+    ].join(', ');
+    return _db
+        .customSelect('SELECT $columns FROM books ORDER BY title', readsFrom: {_db.books})
+        .watch()
+        .map((rows) => [for (final row in rows) _db.books.map(row.data)]);
+  }
 
   Stream<Book?> watch(String id) => (_db.select(_db.books)..where((b) => b.id.equals(id))).watchSingleOrNull();
 

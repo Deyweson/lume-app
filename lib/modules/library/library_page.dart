@@ -10,7 +10,8 @@ import 'library_widgets.dart';
 class LibraryPage extends GetView<LibraryController> {
   const LibraryPage({super.key});
 
-  static const _previewBooks = 6;
+  /// A prévia da estante ocupa duas fileiras, com quantas capas couberem em cada uma.
+  static const _previewRows = 2;
   static const _previewHistory = 5;
 
   @override
@@ -35,9 +36,10 @@ class LibraryPage extends GetView<LibraryController> {
       body: SafeArea(
         child: Obx(() {
           final side = gridSide(context);
+          final previewBooks = _previewRows * shelfColumns(MediaQuery.sizeOf(context).width - 2 * side);
           final searching = controller.query.value.trim().isNotEmpty || controller.status.value != null;
           // Buscando ou filtrando, mostra tudo o que combina; senão, só as prévias.
-          final shelf = searching ? controller.foundShelf : controller.shelf.take(_previewBooks).toList();
+          final shelf = searching ? controller.foundShelf : controller.shelf.take(previewBooks).toList();
           final history = searching ? controller.foundHistory : controller.history.take(_previewHistory).toList();
           final total = controller.shelf.length;
           return CustomScrollView(
@@ -56,7 +58,7 @@ class LibraryPage extends GetView<LibraryController> {
                     ],
                     SectionHeader(
                       'Estante',
-                      actionLabel: !searching && total > _previewBooks ? 'Ver todos ($total)' : null,
+                      actionLabel: !searching && total > previewBooks ? 'Ver todos ($total)' : null,
                       onAction: () => Get.toNamed(Routes.books),
                       trailing: 'EPUB, PDF & HQ',
                     ),
@@ -77,7 +79,7 @@ class LibraryPage extends GetView<LibraryController> {
                 padding: EdgeInsets.symmetric(horizontal: side),
                 sliver: BookGridSliver(books: shelf, onTap: controller.open, onLongPress: controller.details),
               ),
-              if (!searching && total > _previewBooks)
+              if (!searching && total > previewBooks)
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(side, 20, side, 0),
                   sliver: SliverToBoxAdapter(

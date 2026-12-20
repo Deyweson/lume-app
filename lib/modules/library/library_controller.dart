@@ -15,6 +15,8 @@ bool bookMatches(Book book, String query) {
   return text.isEmpty || book.title.toLowerCase().contains(text) || book.author.toLowerCase().contains(text);
 }
 
+/// Dados da biblioteca prontos para as telas: listas ordenadas e agrupadas uma vez a cada mudança.
+/// Vive o app inteiro, então abrir a Biblioteca não espera consulta nem ordenação.
 class LibraryController extends GetxController {
   LibraryController(this._books, this._reading, this._files, this._settings);
 
@@ -30,6 +32,15 @@ class LibraryController extends GetxController {
   final books = <Book>[].obs;
   final secondsByBook = <String, int>{}.obs;
 
+  /// Livros com arquivo, em ordem alfabética.
+  final shelf = <Book>[].obs;
+
+  /// Livros já abertos e os que saíram da estante, do mais recente ao mais antigo.
+  final history = <Book>[].obs;
+
+  /// Livros de cada pasta (pela pasta de origem do arquivo), em ordem alfabética.
+  final folderBooks = <String, List<Book>>{}.obs;
+
   /// Texto da busca por título ou autor.
   final query = ''.obs;
 
@@ -38,32 +49,28 @@ class LibraryController extends GetxController {
 
   /// Marca ou desmarca o filtro (tocar de novo no mesmo chip limpa).
   void toggleStatus(ReadingStatus value) => status.value = status.value == value ? null : value;
+
+  /// Ao abrir a Biblioteca a busca começa vazia.
+  void resetFilters() {
+    query.value = '';
+    status.value = null;
+  }
+
   StreamSubscription<List<Book>>? _subscription;
   StreamSubscription<List<ReadingSession>>? _sessionsSubscription;
   StreamSubscription<Map<String, String>>? _foldersSubscription;
   StreamSubscription<List<BookFile>>? _filesSubscription;
 
-  /// Livros com arquivo, em ordem alfabética.
-  List<Book> get shelf =>
-      books.where((b) => !b.fileMissing).toList()
-        ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-
   /// Livros que estão dentro da pasta [uri], em ordem alfabética.
-  List<Book> booksIn(String uri) {
-    final ids = {
-      for (final file in files)
-        if (file.folderUri == uri) file.bookId,
-    };
-    return shelf.where((b) => ids.contains(b.id)).toList();
-  }
-
-  List<Book> get removed => books.where((b) => b.fileMissing).toList();
+  List<Book> booksIn(String uri) => folderBooks[uri] ?? const [];
 
   bool _matches(Book book) => bookMatches(book, query.value);
 
-  /// Estante e histórico depois da busca.
-  List<Book> get foundShelf =>
-      shelf.where((b) => _matches(b) && (status.value == null || b.status == status.value)).toList();
+  /// Estante depois da busca e do filtro.
+  List<Book> get foundShelf => [
+    for (final book in shelf)
+      if (_matches(book) && (status.value == null || book.status == status.value)) book,
+  ];
 
   /// Sem busca nem filtro: os 10 abertos mais recentes, mais todos os que saíram da estante
   /// (apagados ou de pasta removida). Buscando ou filtrando, mostra todos os que combinam.
@@ -71,15 +78,58 @@ class LibraryController extends GetxController {
     final searching = query.value.trim().isNotEmpty || status.value != null;
     var recent = 0;
     return [
-      for (final book in history.where((b) => _matches(b) && (status.value == null || b.status == status.value)))
-        if (searching || book.fileMissing || ++recent <= 10) book,
+      for (final book in history)
+        if (_matches(book) && (status.value == null || book.status == status.value))
+          if (searching || book.fileMissing || ++recent <= 10) book,
     ];
   }
 
-  /// Livros já abertos e os que saíram da estante, do mais recente ao mais antigo.
-  List<Book> get history =>
-      books.where((b) => b.lastOpenedAt != null || b.fileMissing).toList()
-        ..sort((a, b) => (b.lastOpenedAt ?? b.updatedAt).compareTo(a.lastOpenedAt ?? a.updatedAt));
+  void _rebuildLists() {
+    final sorted = <Book>[];
+    final opened = <Book>[];
+    for (final book in books) {
+      if (!book.fileMissing) sorted.add(book);
+      if (book.lastOpenedAt != null || book.fileMissing) opened.add(book);
+    }
+    sorted.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    opened.sort((a, b) => (b.lastOpenedAt ?? b.updatedAt).compareTo(a.lastOpenedAt ?? a.updatedAt));
+
+    final folderOf = <String, Set<String>>{};
+    for (final file in files) {
+      final folder = file.folderUri;
+      if (folder != null) (folderOf[folder] ??= {}).add(file.bookId);
+    }
+    shelf.assignAll(sorted);
+    history.assignAll(opened);
+    folderBooks.assignAll({
+      for (final MapEntry(key: uri, value: ids) in folderOf.entries)
+        uri: [
+          for (final b in sorted)
+            if (ids.contains(b.id)) b,
+        ],
+    });
+  }
+
+  // Durante a varredura chega um aviso por livro novo; junta os avisos para refazer as listas poucas vezes.
+  Timer? _pending;
+  DateTime _lastBuild = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _scheduleRebuild() {
+    if (_pending != null) return;
+    const gap = Duration(milliseconds: 400);
+    final wait = gap - DateTime.now().difference(_lastBuild);
+    void build() {
+      _pending = null;
+      _lastBuild = DateTime.now();
+      _rebuildLists();
+    }
+
+    if (wait <= Duration.zero) {
+      build();
+    } else {
+      _pending = Timer(wait, build);
+    }
+  }
 
   @override
   void onInit() {
@@ -87,8 +137,14 @@ class LibraryController extends GetxController {
     _foldersSubscription = _settings.watch().listen(
       (values) => folders.assignAll(SettingsRepository.foldersFrom(values)),
     );
-    _filesSubscription = _files.watchAll().listen(files.assignAll);
-    _subscription = _books.watchAll().listen(books.assignAll);
+    _filesSubscription = _files.watchAll().listen((value) {
+      files.assignAll(value);
+      _scheduleRebuild();
+    });
+    _subscription = _books.watchAll().listen((value) {
+      books.assignAll(value);
+      _scheduleRebuild();
+    });
     _sessionsSubscription = _reading.watchSessions().listen((sessions) {
       final totals = <String, int>{};
       for (final session in sessions) {
@@ -104,6 +160,7 @@ class LibraryController extends GetxController {
 
   @override
   void onClose() {
+    _pending?.cancel();
     _subscription?.cancel();
     _sessionsSubscription?.cancel();
     _foldersSubscription?.cancel();

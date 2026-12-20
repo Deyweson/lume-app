@@ -6,7 +6,8 @@ import 'library_controller.dart';
 class LibraryBinding extends Bindings {
   @override
   void dependencies() {
-    Get.lazyPut(() => LibraryController(Get.find(), Get.find(), Get.find(), Get.find()));
+    // O controller é permanente (InitialBinding); aqui só zera a busca ao entrar.
+    Get.find<LibraryController>().resetFilters();
   }
 }
 

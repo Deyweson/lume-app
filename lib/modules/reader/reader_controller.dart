@@ -117,6 +117,25 @@ class ReaderController extends GetxController {
     _startTimer();
   }
 
+  // ----- posição salva -----
+
+  // Cada página virada mexeria no banco e refaria as listas da biblioteca; guarda só a última, depois de uma pausa.
+  Timer? _saveTimer;
+  Future<void> Function()? _pendingSave;
+
+  void _saveLater(Future<void> Function() save) {
+    _pendingSave = save;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(seconds: 1), flushPosition);
+  }
+
+  Future<void> flushPosition() async {
+    _saveTimer?.cancel();
+    final save = _pendingSave;
+    _pendingSave = null;
+    await save?.call();
+  }
+
   // ----- tempo de leitura -----
 
   void _startTimer() {
@@ -128,6 +147,7 @@ class ReaderController extends GetxController {
       onResume: timer.start,
       onHide: () {
         timer.pause();
+        flushPosition();
         saveTime();
       },
     );
@@ -268,12 +288,14 @@ class ReaderController extends GetxController {
     page.value = number;
     position.value = '$number';
     progress.value = number / comicPages.length;
-    await _books.savePosition(
-      bookId,
-      position: '$number',
-      progress: progress.value,
-      currentPage: number,
-      pageCount: comicPages.length,
+    _saveLater(
+      () => _books.savePosition(
+        bookId,
+        position: '$number',
+        progress: progress.value,
+        currentPage: number,
+        pageCount: comicPages.length,
+      ),
     );
   }
 
@@ -304,7 +326,7 @@ class ReaderController extends GetxController {
     // Sem o índice de localizações o progresso vem zerado.
     final value = location.progress > 0 ? location.progress : null;
     if (value != null) progress.value = value;
-    await _books.savePosition(bookId, position: location.startCfi, progress: value);
+    _saveLater(() => _books.savePosition(bookId, position: location.startCfi, progress: value));
   }
 
   Future<void> onEpubLocations(String locations) => _books.saveEpubLocations(bookId, locations);
@@ -333,12 +355,10 @@ class ReaderController extends GetxController {
     pageCount.value = pdf.pageCount;
     position.value = '$number';
     progress.value = number / pdf.pageCount;
-    await _books.savePosition(
-      bookId,
-      position: '$number',
-      progress: progress.value,
-      currentPage: number,
-      pageCount: pdf.pageCount,
+    final pages = pdf.pageCount;
+    final value = progress.value;
+    _saveLater(
+      () => _books.savePosition(bookId, position: '$number', progress: value, currentPage: number, pageCount: pages),
     );
   }
 
@@ -348,6 +368,7 @@ class ReaderController extends GetxController {
 
   @override
   void onClose() {
+    flushPosition();
     comicController?.dispose();
     pdf.removeListener(_onPdfMatrix);
     if (_ticker != null) {

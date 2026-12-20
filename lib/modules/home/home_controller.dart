@@ -42,7 +42,18 @@ class HomeController extends GetxController {
     ]);
   }
 
+  // Várias mudanças seguidas (varredura, páginas viradas) refazem as métricas uma vez só.
+  Timer? _refreshTimer;
+
   void _refresh() {
+    if (_refreshTimer != null) return;
+    _refreshTimer = Timer(const Duration(milliseconds: 300), () {
+      _refreshTimer = null;
+      _refreshNow();
+    });
+  }
+
+  void _refreshNow() {
     final books = _allBooks;
     final sessions = _sessions;
     if (books == null || sessions == null) return;
@@ -60,6 +71,7 @@ class HomeController extends GetxController {
 
   @override
   void onClose() {
+    _refreshTimer?.cancel();
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
