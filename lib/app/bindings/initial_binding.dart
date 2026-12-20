@@ -12,6 +12,7 @@ import '../../data/repositories/settings_repository.dart';
 import '../../services/ads/ad_service.dart';
 import '../../services/library/book_file_store.dart';
 import '../../services/library/library_scanner.dart';
+import '../../services/library/scan_progress.dart';
 import '../../services/library/storage_gateway.dart';
 import '../theme/theme_controller.dart';
 
@@ -29,6 +30,7 @@ class InitialBinding {
     final settings = Get.put(SettingsRepository(db), permanent: true);
     await Get.put(ThemeController(settings), permanent: true).load();
     final storage = Get.put<StorageGateway>(AndroidStorageGateway(), permanent: true);
+    Get.put(ScanProgress(), permanent: true);
     Get.put(
       LibraryScanner(
         books: books,

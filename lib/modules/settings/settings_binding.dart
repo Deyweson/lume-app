@@ -5,6 +5,6 @@ import 'settings_controller.dart';
 class SettingsBinding extends Bindings {
   @override
   void dependencies() {
-    Get.lazyPut(() => SettingsController(Get.find(), Get.find(), Get.find(), Get.find()));
+    Get.lazyPut(() => SettingsController(Get.find(), Get.find(), Get.find(), Get.find(), Get.find()));
   }
 }

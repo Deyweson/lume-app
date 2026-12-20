@@ -8,23 +8,25 @@ import '../../app/theme/theme_controller.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../services/library/folder_chooser.dart';
 import '../../services/library/library_scanner.dart';
+import '../../services/library/scan_progress.dart';
 import '../../services/library/storage_gateway.dart';
 
 class SettingsController extends GetxController {
-  SettingsController(this._settings, this._storage, this._theme, this._scanner)
+  SettingsController(this._settings, this._storage, this._theme, this._scanner, this._progress)
     : _chooser = FolderChooser(_settings, _storage);
 
   final SettingsRepository _settings;
   final StorageGateway _storage;
   final ThemeController _theme;
   final LibraryScanner _scanner;
+  final ScanProgress _progress;
   final FolderChooser _chooser;
 
   final folders = <LibraryFolder>[].obs;
   final reminder = const ReminderSettings().obs;
-  final scanning = false.obs;
-  final done = 0.obs;
-  final total = 0.obs;
+  RxBool get scanning => _progress.running;
+  RxInt get done => _progress.done;
+  RxInt get total => _progress.total;
   StreamSubscription<Map<String, String>>? _subscription;
 
   AppThemeMode get themeMode => _theme.mode.value;
@@ -78,21 +80,13 @@ class SettingsController extends GetxController {
     if (uris.any((uri) => uri.startsWith('/')) && !removal && !await _storage.hasDeviceAccess()) {
       if (!await _storage.requestDeviceAccess()) return;
     }
-    scanning.value = true;
-    done.value = 0;
-    total.value = 0;
+    _progress.start();
     try {
-      await _scanner.scan(
-        uris,
-        onProgress: (d, t) {
-          done.value = d;
-          total.value = t;
-        },
-      );
+      await _scanner.scan(uris, onProgress: _progress.update);
     } catch (_) {
       // A lista de pastas continua a mesma; o usuário pode varrer de novo.
     } finally {
-      scanning.value = false;
+      _progress.finish();
     }
   }
 

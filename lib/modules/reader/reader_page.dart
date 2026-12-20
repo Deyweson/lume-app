@@ -9,6 +9,7 @@ import '../../data/database/database.dart';
 import '../../shared/book_cover.dart';
 import '../../shared/lume_widgets.dart';
 import '../../shared/responsive.dart';
+import 'comic_viewer.dart';
 import 'reader_controller.dart';
 import 'reader_theme.dart';
 
@@ -105,7 +106,9 @@ class ReaderPage extends GetView<ReaderController> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
         child: Obx(() {
-          final epub = controller.book.value?.format == BookFormat.epub;
+          final format = controller.book.value?.format;
+          final epub = format == BookFormat.epub;
+          final comic = format == BookFormat.comic;
           final text = Theme.of(context).textTheme;
           return Column(
             spacing: 16,
@@ -120,31 +123,32 @@ class ReaderPage extends GetView<ReaderController> {
                         _themeChip(context, theme, selected: controller.theme.value == theme),
                     ],
                   ),
-                  _formatToggle(context, epub),
+                  _formatToggle(context, epub, comic),
                 ],
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(epub ? 'Tamanho da fonte' : 'Zoom do PDF', style: text.labelSmall),
-                  Row(
-                    spacing: 8,
-                    children: [
-                      _stepButton(
-                        context,
-                        epub ? 'A-' : '-',
-                        epub ? () => controller.changeFontSize(-1) : () => controller.pdf.zoomDown(),
-                      ),
-                      if (epub) LumeMono('${controller.fontSize.value}px', color: scheme.onSurface),
-                      _stepButton(
-                        context,
-                        epub ? 'A+' : '+',
-                        epub ? () => controller.changeFontSize(1) : () => controller.pdf.zoomUp(),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+              if (!comic)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(epub ? 'Tamanho da fonte' : 'Zoom do PDF', style: text.labelSmall),
+                    Row(
+                      spacing: 8,
+                      children: [
+                        _stepButton(
+                          context,
+                          epub ? 'A-' : '-',
+                          epub ? () => controller.changeFontSize(-1) : () => controller.pdf.zoomDown(),
+                        ),
+                        if (epub) LumeMono('${controller.fontSize.value}px', color: scheme.onSurface),
+                        _stepButton(
+                          context,
+                          epub ? 'A+' : '+',
+                          epub ? () => controller.changeFontSize(1) : () => controller.pdf.zoomUp(),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
             ],
           );
         }),
@@ -171,7 +175,7 @@ class ReaderPage extends GetView<ReaderController> {
   }
 
   /// Formato do livro aberto (só indica, quem decide é o arquivo).
-  Widget _formatToggle(BuildContext context, bool epub) {
+  Widget _formatToggle(BuildContext context, bool epub, bool comic) {
     final scheme = Theme.of(context).colorScheme;
     Widget option(String label, bool active) => DecoratedBox(
       decoration: BoxDecoration(color: active ? scheme.primary : null, borderRadius: BorderRadius.circular(999)),
@@ -190,7 +194,10 @@ class ReaderPage extends GetView<ReaderController> {
       ),
       child: Padding(
         padding: const EdgeInsets.all(2),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [option('EPUB', epub), option('PDF', !epub)]),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: comic ? [option('HQ', true)] : [option('EPUB', epub), option('PDF', !epub)],
+        ),
       ),
     );
   }
@@ -225,6 +232,7 @@ class ReaderPage extends GetView<ReaderController> {
     if (file == null) return const Center(child: CircularProgressIndicator());
     final book = controller.book.value!;
 
+    if (book.format == BookFormat.comic) return ComicViewer(controller: controller);
     if (book.format == BookFormat.pdf) {
       return PdfViewer.file(
         file.path,

@@ -39,12 +39,14 @@ class LibraryController extends GetxController {
   List<Book> get foundShelf =>
       shelf.where((b) => _matches(b) && (status.value == null || b.status == status.value)).toList();
 
-  /// Os 10 abertos mais recentes, mais todos os que saíram da estante (apagados ou de pasta removida).
+  /// Sem busca nem filtro: os 10 abertos mais recentes, mais todos os que saíram da estante
+  /// (apagados ou de pasta removida). Buscando ou filtrando, mostra todos os que combinam.
   List<Book> get foundHistory {
+    final searching = query.value.trim().isNotEmpty || status.value != null;
     var recent = 0;
     return [
-      for (final book in history.where(_matches))
-        if (book.fileMissing || ++recent <= 10) book,
+      for (final book in history.where((b) => _matches(b) && (status.value == null || b.status == status.value)))
+        if (searching || book.fileMissing || ++recent <= 10) book,
     ];
   }
 

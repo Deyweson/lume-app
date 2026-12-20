@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import '../../data/repositories/book_repository.dart';
 import '../../data/repositories/reading_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../services/library/book_file_store.dart';
+import '../../services/library/comic_archive.dart';
 import '../../services/reading/reading_timer.dart';
 import 'reader_theme.dart';
 
@@ -52,6 +54,12 @@ class ReaderController extends GetxController {
 
   void toggleChrome() => chromeHidden.toggle();
 
+  /// HQ (CBZ/CBR): nomes das páginas em ordem e zoom atual (com zoom o arrasto move a imagem).
+  final comicPages = <String>[].obs;
+  final comicZoomed = false.obs;
+  PageController? comicController;
+  final _comicCache = <int, Future<Uint8List>>{};
+
   final epub = EpubController();
   final pdf = PdfViewerController();
 
@@ -89,6 +97,22 @@ class ReaderController extends GetxController {
     }
     await _books.markOpened(bookId);
     if (isClosed) return;
+    if (value.format == BookFormat.comic) {
+      try {
+        final pages = await listComicPages(local.path);
+        if (isClosed) return;
+        if (pages.isEmpty) throw StateError('sem páginas');
+        final start = ((int.tryParse(value.position ?? '') ?? 1) - 1).clamp(0, pages.length - 1);
+        comicController = PageController(initialPage: start);
+        comicPages.assignAll(pages);
+        pageCount.value = pages.length;
+        page.value = start + 1;
+        progress.value = (start + 1) / pages.length;
+      } catch (_) {
+        error.value = 'Não foi possível ler as páginas desta HQ. O arquivo pode estar corrompido ou protegido.';
+        return;
+      }
+    }
     file.value = local;
     _startTimer();
   }
@@ -226,6 +250,47 @@ class ReaderController extends GetxController {
     return false;
   }
 
+  // ----- HQ -----
+
+  /// Bytes da página [index]; guarda as vizinhas para a virada ser instantânea.
+  Future<Uint8List> comicPage(int index) {
+    _comicCache.removeWhere((key, _) => (key - index).abs() > 2);
+    for (final i in [index, index + 1, index - 1]) {
+      if (i >= 0 && i < comicPages.length) {
+        _comicCache.putIfAbsent(i, () => readComicPage(file.value!.path, comicPages[i]));
+      }
+    }
+    return _comicCache[index]!;
+  }
+
+  Future<void> onComicPageChanged(int index) async {
+    final number = index + 1;
+    page.value = number;
+    position.value = '$number';
+    progress.value = number / comicPages.length;
+    await _books.savePosition(
+      bookId,
+      position: '$number',
+      progress: progress.value,
+      currentPage: number,
+      pageCount: comicPages.length,
+    );
+  }
+
+  /// Toque nas bordas vira a página; [x] vai de 0 a 1.
+  void onComicTap(double x) {
+    final controller = comicController;
+    if (controller == null) return;
+    const duration = Duration(milliseconds: 150);
+    if (x < 0.25) {
+      controller.previousPage(duration: duration, curve: Curves.easeOut);
+    } else if (x > 0.75) {
+      controller.nextPage(duration: duration, curve: Curves.easeOut);
+    } else {
+      toggleChrome();
+    }
+  }
+
   // ----- EPUB -----
 
   void onEpubLoaded() {
@@ -283,6 +348,7 @@ class ReaderController extends GetxController {
 
   @override
   void onClose() {
+    comicController?.dispose();
     pdf.removeListener(_onPdfMatrix);
     if (_ticker != null) {
       GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);

@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart';
 
-enum BookFormat { epub, pdf }
+enum BookFormat { epub, pdf, comic }
 
 enum ReadingStatus {
   none('Sem status'),
