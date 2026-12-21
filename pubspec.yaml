@@ -55,6 +55,9 @@ dependencies:
   gal: ^3.0.2
   koni_archive: ^0.9.0
   image: ^4.13.1
+  flutter_local_notifications: ^23.2.0
+  flutter_timezone: ^5.1.1
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:

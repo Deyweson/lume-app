@@ -41,7 +41,7 @@ class SettingsPage extends GetView<SettingsController> {
         );
 
     return Scaffold(
-      appBar: AppBar(leading: const BackButton(), leadingWidth: 56, title: const Text('Configurações')),
+      appBar: AppBar(automaticallyImplyLeading: false, titleSpacing: 20, title: const Text('Configurações')),
       body: SafeArea(
         child: ListView(
           padding: Responsive.listPadding(context),

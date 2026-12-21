@@ -20,8 +20,8 @@ class LibraryPage extends GetView<LibraryController> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const BackButton(),
-        leadingWidth: 56,
+        automaticallyImplyLeading: false,
+        titleSpacing: 20,
         title: const Text('Biblioteca'),
         actions: [
           Obx(() {

@@ -21,15 +21,7 @@ class HomePage extends GetView<HomeController> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        titleSpacing: 20,
-        title: const Text('Início'),
-        actions: [
-          LumeIconButton(icon: Icons.settings_outlined, tooltip: 'Configurações', onPressed: controller.openSettings),
-          const SizedBox(width: 12),
-        ],
-      ),
+      appBar: AppBar(automaticallyImplyLeading: false, titleSpacing: 20, title: const Text('Início')),
       body: SafeArea(
         child: Obx(() {
           final metrics = controller.metrics.value;

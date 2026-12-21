@@ -61,8 +61,8 @@ class MetricsPage extends GetView<MetricsController> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const BackButton(),
-        leadingWidth: 56,
+        automaticallyImplyLeading: false,
+        titleSpacing: 20,
         title: const Text('Suas leituras'),
         actions: [
           Obx(

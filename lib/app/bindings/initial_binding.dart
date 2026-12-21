@@ -17,6 +17,7 @@ import '../../services/library/featured_covers.dart';
 import '../../services/library/library_scanner.dart';
 import '../../services/library/scan_progress.dart';
 import '../../services/library/storage_gateway.dart';
+import '../../services/reminder/reminder_service.dart';
 import '../theme/theme_controller.dart';
 
 /// Dependências que vivem durante todo o app.
@@ -56,6 +57,8 @@ class InitialBinding {
       permanent: true,
     );
     Get.put(FeaturedCovers(Get.find<BookFileStore>(), featuredDir), permanent: true);
+
+    unawaited(Get.put(ReminderService(settings, reading), permanent: true).start());
 
     // Capas guardadas antes de serem reduzidas: encolhe uma vez, em segundo plano.
     unawaited(() async {

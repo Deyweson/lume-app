@@ -9,6 +9,7 @@ import '../../data/repositories/reading_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../services/library/featured_covers.dart';
 import '../../services/reading/metrics.dart';
+import '../shell/shell_controller.dart';
 
 class HomeController extends GetxController {
   HomeController(this._books, this._reading, this._settings, this._featured);
@@ -82,9 +83,9 @@ class HomeController extends GetxController {
 
   void continueReading() => Get.toNamed(Routes.reader, arguments: lastBook.value!.id);
   void openDetails() => Get.toNamed(Routes.bookDetails, arguments: lastBook.value!.id);
-  void openLibrary() => Get.toNamed(Routes.library);
-  void openMetrics() => Get.toNamed(Routes.metrics);
-  void openSettings() => Get.toNamed(Routes.settings);
+  void openLibrary() => Get.find<ShellController>().select(ShellController.library);
+  void openMetrics() => Get.find<ShellController>().select(ShellController.metrics);
+  void openSettings() => Get.find<ShellController>().select(ShellController.settings);
 
   @override
   void onClose() {
