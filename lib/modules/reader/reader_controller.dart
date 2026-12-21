@@ -15,6 +15,7 @@ import '../../data/repositories/reading_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../services/library/book_file_store.dart';
 import '../../services/library/comic_archive.dart';
+import '../../services/library/manual_book.dart';
 import '../../services/reading/reading_timer.dart';
 import 'reader_theme.dart';
 
@@ -70,6 +71,9 @@ class ReaderController extends GetxController {
 
   bool _epubReady = false;
 
+  /// Manual aberto pelos Ajustes sem estar na biblioteca: nada dele é guardado no banco.
+  bool get _standalone => bookId == ManualBook.virtualId;
+
   @override
   void onInit() {
     super.onInit();
@@ -77,7 +81,7 @@ class ReaderController extends GetxController {
   }
 
   Future<void> _open() async {
-    final value = await _books.find(bookId);
+    final value = await _books.find(bookId) ?? (_standalone ? ManualBook.virtual() : null);
     if (value == null) return;
     book.value = value;
     position.value = value.position;
@@ -95,7 +99,7 @@ class ReaderController extends GetxController {
           'Seus dados de leitura foram mantidos.';
       return;
     }
-    await _books.markOpened(bookId);
+    if (!_standalone) await _books.markOpened(bookId);
     if (isClosed) return;
     if (value.format == BookFormat.comic) {
       try {
@@ -124,12 +128,14 @@ class ReaderController extends GetxController {
   Future<void> Function()? _pendingSave;
 
   void _saveLater(Future<void> Function() save) {
+    if (_standalone) return;
     _pendingSave = save;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(seconds: 1), flushPosition);
   }
 
   Future<void> flushPosition() async {
+    if (_standalone) return;
     _saveTimer?.cancel();
     final save = _pendingSave;
     _pendingSave = null;
@@ -158,6 +164,7 @@ class ReaderController extends GetxController {
   }
 
   Future<void> saveTime() async {
+    if (_standalone) return;
     for (final MapEntry(key: day, value: seconds) in timer.take().entries) {
       await _reading.addTime(
         id: _sessionIds.putIfAbsent(day, const Uuid().v4),

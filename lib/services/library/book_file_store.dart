@@ -4,16 +4,20 @@ import 'package:path/path.dart' as p;
 
 import '../../data/database/database.dart';
 import '../../data/repositories/file_repository.dart';
+import 'manual_book.dart';
 import 'storage_gateway.dart';
 
 /// Os leitores precisam de um caminho local, então o livro é copiado para o
 /// cache do app quando é aberto.
 class BookFileStore {
-  BookFileStore({required this.files, required this.storage, required this.cacheDir, this.featuredDir});
+  BookFileStore({required this.files, required this.storage, required this.cacheDir, this.featuredDir, this.manual});
 
   final FileRepository files;
   final StorageGateway storage;
   final Directory cacheDir;
+
+  /// Manual embutido: abre direto do app, sem pasta do usuário.
+  final ManualService? manual;
 
   /// Pasta das capas em alta da tela inicial.
   final Directory? featuredDir;
@@ -38,6 +42,7 @@ class BookFileStore {
 
   /// Devolve null quando o arquivo original não existe mais ou não há acesso.
   Future<File?> open(Book book) async {
+    if (book.fingerprint == ManualBook.fingerprint && manual != null) return manual!.file();
     final cached = _cached(book);
     var noAccess = false;
     for (final source in await files.ofBook(book.id)) {

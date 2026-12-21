@@ -165,6 +165,13 @@ class SettingsPage extends GetView<SettingsController> {
                       ),
                       onTap: _editReminder,
                     ),
+                    const Divider(),
+                    row(
+                      title: 'Manual do Lume',
+                      subtitle: 'Como usar o app, sempre à mão',
+                      trailing: _Chevron(Icon(Icons.menu_book_outlined, size: 20, color: scheme.secondary)),
+                      onTap: controller.openManual,
+                    ),
                   ],
                 ),
               ),

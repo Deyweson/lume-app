@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../services/library/manual_book.dart';
 import '../database/database.dart';
 
 /// Arquivos locais. Fica separado dos demais porque nunca será compartilhado.
@@ -47,16 +48,16 @@ class FileRepository {
 
   Future<void> remove(Iterable<String> uris) => (_db.delete(_db.bookFiles)..where((f) => f.uri.isIn(uris))).go();
 
-  /// Marca como ausentes os livros sem nenhum arquivo, e o contrário.
+  /// Marca como ausentes os livros sem nenhum arquivo, e o contrário (o manual embutido nunca fica ausente).
   /// Devolve os ids dos livros ausentes.
   Future<List<String>> refreshMissing() => _db.transaction(() async {
     final present = (await all()).map((f) => f.bookId).toSet();
     await (_db.update(
       _db.books,
     )..where((b) => b.id.isIn(present))).write(const BooksCompanion(fileMissing: Value(false)));
-    await (_db.update(
-      _db.books,
-    )..where((b) => b.id.isNotIn(present))).write(const BooksCompanion(fileMissing: Value(true)));
+    await (_db.update(_db.books)
+          ..where((b) => b.id.isNotIn(present) & b.fingerprint.equals(ManualBook.fingerprint).not()))
+        .write(const BooksCompanion(fileMissing: Value(true)));
     final missing = await (_db.select(_db.books)..where((b) => b.fileMissing.equals(true))).get();
     return [for (final book in missing) book.id];
   });

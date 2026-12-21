@@ -1,7 +1,6 @@
 // Gera os prints usados no guia em PDF. Rodar com:
 //   flutter test test/screenshots/screenshots_test.dart --dart-define=SHOTS_DIR=/caminho/da/pasta
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart' as drift;
@@ -64,7 +63,9 @@ Uint8List _cover(String title, int rgb) {
   var y = 220;
   // A fonte embutida do pacote image só tem letras sem acento.
   const from = 'ãâáàéêíóôõúçÃÉÍÓÚÇ';
-  const to = 'aaaaeeiooouc'  'AEIOUC';
+  const to =
+      'aaaaeeiooouc'
+      'AEIOUC';
   var plain = title;
   for (var i = 0; i < from.length; i++) {
     plain = plain.replaceAll(from[i], to[i]);
@@ -94,7 +95,7 @@ Future<void> _shot(WidgetTester tester, GlobalKey key, String name) async {
 }
 
 void main() {
-  testWidgets('prints do guia', (tester) async {
+  testWidgets('prints do guia', skip: !File('$_fontsDir/Lato-Regular.ttf').existsSync(), (tester) async {
     await _loadFonts();
     // Sem rede nos testes: as fontes do Google não carregam e o texto usa a Arial.
     final previous = FlutterError.onError;
@@ -130,7 +131,9 @@ void main() {
       ),
     );
     final featuredDir = Directory('${dir.path}/hd')..createSync();
-    Get.put(BookFileStore(files: files, storage: storage, cacheDir: Directory('${dir.path}/cache'), featuredDir: featuredDir));
+    Get.put(
+      BookFileStore(files: files, storage: storage, cacheDir: Directory('${dir.path}/cache'), featuredDir: featuredDir),
+    );
     Get.put(FeaturedCovers(Get.find<BookFileStore>(), featuredDir));
 
     final samples = [
@@ -146,7 +149,12 @@ void main() {
     final ids = <String>[];
     for (var i = 0; i < samples.length; i++) {
       final (title, author, color, progress, status, format) = samples[i];
-      final book = await books.create(fingerprint: 'fp$i', title: title.replaceAll('\n', ' '), author: author, format: format);
+      final book = await books.create(
+        fingerprint: 'fp$i',
+        title: title.replaceAll('\n', ' '),
+        author: author,
+        format: format,
+      );
       ids.add(book.id);
       final cover = File('${covers.path}/$i.png')..writeAsBytesSync(_cover(title, color));
       await books.setCover(book.id, cover.path);
@@ -172,7 +180,13 @@ void main() {
       }
       if (progress > 0) {
         await books.markOpened(book.id);
-        await books.savePosition(book.id, position: '10', progress: progress, currentPage: (progress * 320).round(), pageCount: 320);
+        await books.savePosition(
+          book.id,
+          position: '10',
+          progress: progress,
+          currentPage: (progress * 320).round(),
+          pageCount: 320,
+        );
       }
     }
     // O livro em leitura é o último aberto, então vai para o Início.

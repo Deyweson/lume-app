@@ -15,6 +15,7 @@ import '../../services/library/book_file_store.dart';
 import '../../services/library/cover_thumbnail.dart';
 import '../../services/library/featured_covers.dart';
 import '../../services/library/library_scanner.dart';
+import '../../services/library/manual_book.dart';
 import '../../services/library/scan_progress.dart';
 import '../../services/library/storage_gateway.dart';
 import '../../services/reminder/reminder_service.dart';
@@ -47,16 +48,24 @@ class InitialBinding {
       ),
       permanent: true,
     );
+    final manual = Get.put(
+      ManualService(books: books, settings: settings, dir: Directory(p.join(support.path, 'manual'))),
+      permanent: true,
+    );
     Get.put(
       BookFileStore(
         files: files,
         storage: storage,
         cacheDir: Directory(p.join(cache.path, 'books')),
         featuredDir: featuredDir,
+        manual: manual,
       ),
       permanent: true,
     );
     Get.put(FeaturedCovers(Get.find<BookFileStore>(), featuredDir), permanent: true);
+
+    // O manual entra na biblioteca na primeira abertura; excluído, não volta.
+    unawaited(manual.seed(coversDir: Directory(p.join(support.path, 'covers'))));
 
     unawaited(Get.put(ReminderService(settings, reading), permanent: true).start());
 

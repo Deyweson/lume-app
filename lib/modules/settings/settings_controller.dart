@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../app/routes/app_pages.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/theme_controller.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../services/library/folder_chooser.dart';
 import '../../services/library/library_scanner.dart';
+import '../../services/library/manual_book.dart';
 import '../../services/library/scan_progress.dart';
 import '../../services/library/storage_gateway.dart';
 
@@ -43,6 +45,9 @@ class SettingsController extends GetxController {
       annualBooks.value = int.tryParse(values['annualBooks'] ?? '') ?? SettingsRepository.defaultAnnualBooks;
     });
   }
+
+  /// Abre o Manual Lume. Se a pessoa o excluiu da biblioteca, abre mesmo assim, sem recolocá-lo lá.
+  Future<void> openManual() async => Get.toNamed(Routes.reader, arguments: await Get.find<ManualService>().idToOpen());
 
   void changeDaily(int delta) => _settings.setDailyMinutes(dailyMinutes.value + delta);
   void changeAnnual(int delta) => _settings.setAnnualBooks(annualBooks.value + delta);
