@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../shared/ad_banner.dart';
-
 import '../../data/database/database.dart';
 import '../../services/reading/metrics.dart';
 import '../../shared/book_cover.dart';
@@ -22,7 +20,6 @@ class FinishedBooksPage extends GetView<FinishedBooksController> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      bottomNavigationBar: const AdBanner(),
       appBar: AppBar(
         leading: const BackButton(),
         leadingWidth: 56,

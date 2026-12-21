@@ -11,7 +11,6 @@ import '../../data/repositories/file_repository.dart';
 import '../../data/repositories/reading_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../modules/library/library_controller.dart';
-import '../../services/ads/ad_service.dart';
 import '../../services/library/book_file_store.dart';
 import '../../services/library/cover_thumbnail.dart';
 import '../../services/library/library_scanner.dart';
@@ -25,7 +24,6 @@ class InitialBinding {
     final support = await getApplicationSupportDirectory();
     final cache = await getTemporaryDirectory();
 
-    Get.put(AdService(), permanent: true);
     final db = Get.put(AppDatabase(), permanent: true);
     final books = Get.put(BookRepository(db), permanent: true);
     final files = Get.put(FileRepository(db), permanent: true);

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../shared/ad_banner.dart';
 import 'book_list_controller.dart';
 import 'library_widgets.dart';
 
@@ -16,7 +15,6 @@ class BookListPage extends GetView<BookListController> {
     final side = gridSide(context);
     final inFolder = controller.folderUri != null;
     return Scaffold(
-      bottomNavigationBar: const AdBanner(),
       appBar: AppBar(
         leading: const BackButton(),
         leadingWidth: 56,
@@ -90,7 +88,6 @@ class HistoryPage extends GetView<HistoryController> {
     final scheme = Theme.of(context).colorScheme;
     final side = gridSide(context);
     return Scaffold(
-      bottomNavigationBar: const AdBanner(),
       appBar: AppBar(
         leading: const BackButton(),
         leadingWidth: 56,

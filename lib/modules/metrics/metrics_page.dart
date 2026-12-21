@@ -3,8 +3,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../shared/ad_banner.dart';
-
 import '../../app/theme/app_theme.dart';
 import '../../services/reading/metrics.dart';
 import '../../shared/lume_widgets.dart';
@@ -62,7 +60,6 @@ class MetricsPage extends GetView<MetricsController> {
         );
 
     return Scaffold(
-      bottomNavigationBar: const AdBanner(),
       appBar: AppBar(
         leading: const BackButton(),
         leadingWidth: 56,

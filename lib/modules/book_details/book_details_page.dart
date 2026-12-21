@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../shared/ad_banner.dart';
-
 import '../../data/database/database.dart';
 import '../../data/repositories/book_repository.dart';
 import '../../services/reading/metrics.dart';
@@ -53,7 +51,6 @@ class BookDetailsPage extends GetView<BookDetailsController> {
     );
 
     return Scaffold(
-      bottomNavigationBar: const AdBanner(),
       appBar: AppBar(
         leading: const BackButton(),
         leadingWidth: 56,

@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../shared/ad_banner.dart';
-
 import '../../services/reading/metrics.dart';
 import '../../shared/book_cover.dart';
 import '../../shared/lume_widgets.dart';
@@ -23,7 +21,6 @@ class HomePage extends GetView<HomeController> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      bottomNavigationBar: const AdBanner(),
       appBar: AppBar(
         automaticallyImplyLeading: false,
         titleSpacing: 20,

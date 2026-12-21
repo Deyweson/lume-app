@@ -3,7 +3,6 @@ import 'package:get/get.dart';
 
 import '../../app/routes/app_pages.dart';
 import '../../data/repositories/settings_repository.dart';
-import '../../shared/ad_banner.dart';
 import 'library_controller.dart';
 import 'library_widgets.dart';
 
@@ -20,7 +19,6 @@ class LibraryPage extends GetView<LibraryController> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      bottomNavigationBar: const AdBanner(),
       appBar: AppBar(
         leading: const BackButton(),
         leadingWidth: 56,
