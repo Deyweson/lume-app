@@ -23,7 +23,10 @@ class FeaturedCovers {
   /// (o app então usa a capa pequena).
   Future<String?> ensure(Book book) {
     if (book.coverPath == null) return Future.value(null);
-    return _running[book.id] ??= _build(book).whenComplete(() => _running.remove(book.id));
+    // Callback em bloco: devolver o future de `remove` faria o future esperar por si mesmo.
+    return _running[book.id] ??= _build(book).whenComplete(() {
+      _running.remove(book.id);
+    });
   }
 
   Future<String?> _build(Book book) async {

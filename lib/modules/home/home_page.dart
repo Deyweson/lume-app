@@ -34,6 +34,8 @@ class HomePage extends GetView<HomeController> {
         child: Obx(() {
           final metrics = controller.metrics.value;
           final book = controller.lastBook.value;
+          // Lido aqui, dentro do Obx: dentro do LayoutBuilder a mudança não reconstruiria a tela.
+          final featuredCover = controller.featuredCover.value;
           if (metrics == null) return const SizedBox.shrink();
           final wide = Responsive.isWideLandscape(context);
           final summary = _MetricsSummary(controller: controller, metrics: metrics);
@@ -92,7 +94,7 @@ class HomePage extends GetView<HomeController> {
                                     width: coverWidth,
                                     height: coverHeight,
                                     featured: true,
-                                    pathOverride: controller.featuredCover.value,
+                                    pathOverride: featuredCover,
                                   ),
                                   SizedBox(
                                     // Altura fixa: dois títulos de tamanhos diferentes não mexem no layout.
