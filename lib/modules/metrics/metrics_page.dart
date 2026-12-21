@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../app/theme/app_theme.dart';
 import '../../services/reading/metrics.dart';
 import '../../shared/lume_widgets.dart';
 import 'metrics_controller.dart';
@@ -24,46 +23,11 @@ class MetricsPage extends GetView<MetricsController> {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
 
-    Widget goal(String title, String subtitle, String value, VoidCallback less, VoidCallback more, String name) =>
-        LumeCard(
-          child: Row(
-            spacing: 16,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Text(title, style: text.titleMedium),
-                    Text(subtitle, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-                  ],
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 8,
-                children: [
-                  _StepButton(icon: Icons.remove, tooltip: 'Reduzir meta $name', onPressed: less),
-                  SizedBox(
-                    width: 52,
-                    child: Text(
-                      value,
-                      textAlign: TextAlign.center,
-                      style: AppTheme.mono(context, color: scheme.onSurface),
-                    ),
-                  ),
-                  _StepButton(icon: Icons.add, tooltip: 'Aumentar meta $name', onPressed: more),
-                ],
-              ),
-            ],
-          ),
-        );
-
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         titleSpacing: 20,
-        title: const Text('Suas leituras'),
+        title: const Text('Métricas'),
         actions: [
           Obx(
             () => Text('${formatDuration(controller.metrics.value?.totalSeconds ?? 0)} totais', style: text.labelSmall),
@@ -81,25 +45,11 @@ class MetricsPage extends GetView<MetricsController> {
           final bars = isMonth ? metrics.monthWeeks(month!) : metrics.chart(period);
           final highest = bars.fold(1, (value, bar) => max(value, bar.seconds));
           final sum = bars.fold(0, (value, bar) => value + bar.seconds);
-          final dailyGoal = goal(
-            'Meta diária',
-            'Tempo mínimo de leitura por dia',
-            '${controller.dailyMinutes.value} min',
-            () => controller.changeDaily(-5),
-            () => controller.changeDaily(5),
-            'diária',
-          );
-          final annualGoal = goal(
-            'Meta anual',
-            'Livros concluídos em ${metrics.now.year}',
-            '${controller.annualBooks.value} liv.',
-            () => controller.changeAnnual(-1),
-            () => controller.changeAnnual(1),
-            'anual',
-          );
           return ListView(
             padding: Responsive.listPadding(context, maxWidth: 840),
             children: [
+              _MetricsSummary(controller: controller, metrics: metrics),
+              const SizedBox(height: 32),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -169,35 +119,9 @@ class MetricsPage extends GetView<MetricsController> {
                 ),
               ),
               const SizedBox(height: 32),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Metas editáveis', style: text.headlineSmall),
-                  Text('Ajuste diário e anual', style: text.labelSmall),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (Responsive.isTablet(context))
-                // Em telas maiores as duas metas ficam lado a lado, com a mesma altura.
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 16,
-                    children: [
-                      Expanded(child: dailyGoal),
-                      Expanded(child: annualGoal),
-                    ],
-                  ),
-                )
-              else ...[
-                dailyGoal,
-                const SizedBox(height: 16),
-                annualGoal,
-              ],
-              const SizedBox(height: 32),
               _FinishedBooksButton(count: metrics.finished, onTap: controller.openFinishedBooks),
+              const SizedBox(height: 8),
+              _HistoryButton(count: controller.historyCount, onTap: controller.openHistory),
             ],
           );
         }),
@@ -363,33 +287,6 @@ class _Bar extends StatelessWidget {
   }
 }
 
-class _StepButton extends StatelessWidget {
-  const _StepButton({required this.icon, required this.tooltip, required this.onPressed});
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      icon: Icon(icon, size: 18),
-      style: IconButton.styleFrom(
-        backgroundColor: scheme.surface,
-        foregroundColor: scheme.onSurface,
-        side: BorderSide(color: scheme.outlineVariant),
-        fixedSize: const Size(32, 32),
-        minimumSize: const Size(32, 32),
-        padding: EdgeInsets.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    );
-  }
-}
-
 /// Botão principal no fim da tela: abre a lista de livros concluídos.
 class _FinishedBooksButton extends StatelessWidget {
   const _FinishedBooksButton({required this.count, required this.onTap});
@@ -422,6 +319,132 @@ class _FinishedBooksButton extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Botão secundário: abre o histórico de leitura.
+class _HistoryButton extends StatelessWidget {
+  const _HistoryButton({required this.count, required this.onTap});
+
+  final int Function() count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      shape: StadiumBorder(side: BorderSide(color: scheme.outlineVariant)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          child: Row(
+            children: [
+              Icon(Icons.history, size: 20, color: scheme.secondary),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Ver histórico de leitura', style: text.labelLarge)),
+              Obx(() => LumeMono('${count()}', color: scheme.onSurfaceVariant)),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Resumo do topo: contagens, meta do dia e sequência.
+class _MetricsSummary extends StatelessWidget {
+  const _MetricsSummary({required this.controller, required this.metrics});
+
+  final MetricsController controller;
+  final Metrics metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final goal = controller.dailyMinutes.value;
+    final minutes = metrics.todaySeconds ~/ 60;
+
+    Widget stat(String value, String label) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 0,
+        children: [
+          Text(value, style: text.headlineSmall?.copyWith(height: 1.1)),
+          Text(label, style: text.labelSmall?.copyWith(height: 1.2)),
+        ],
+      ),
+    );
+
+    return LumeCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        spacing: 10,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const LumeLabel('Sua leitura'),
+              LumeMono(
+                '${metrics.finishedThisYear}/${controller.annualBooks.value} livros no ano',
+                color: scheme.secondary,
+              ),
+            ],
+          ),
+          Row(
+            spacing: 8,
+            children: [
+              stat('${metrics.reading}', 'Em leitura'),
+              stat('${metrics.finished}', 'Concluídos'),
+              stat(formatDuration(metrics.totalSeconds), 'Horas lidas'),
+            ],
+          ),
+          const Divider(),
+          Row(
+            spacing: 16,
+            children: [
+              Expanded(
+                child: Column(
+                  spacing: 4,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Meta do dia', style: text.labelSmall),
+                        Text('$minutes/$goal min', style: text.labelSmall?.copyWith(color: scheme.onSurface)),
+                      ],
+                    ),
+                    LumeProgressBar(value: goal == 0 ? 0 : minutes / goal),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  spacing: 8,
+                  children: [
+                    Icon(Icons.local_fire_department, size: 18, color: scheme.secondary),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${metrics.streak} ${metrics.streak == 1 ? 'dia' : 'dias'}', style: text.labelLarge),
+                        Text('Sequência', style: text.labelSmall),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

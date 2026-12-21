@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../app/theme/app_theme.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../shared/book_cover.dart';
 import '../../shared/lume_widgets.dart';
@@ -148,9 +149,8 @@ class SettingsPage extends GetView<SettingsController> {
                     row(
                       title: 'Tema do aplicativo',
                       subtitle: 'Claro, Sépia ou Noturno',
-                      trailing: Text(
-                        controller.themeMode.label,
-                        style: text.labelSmall?.copyWith(color: scheme.secondary),
+                      trailing: _Chevron(
+                        Text(controller.themeMode.label, style: text.labelSmall?.copyWith(color: scheme.secondary)),
                       ),
                       onTap: () => _chooseTheme(context),
                     ),
@@ -160,14 +160,45 @@ class SettingsPage extends GetView<SettingsController> {
                       subtitle: controller.reminder.value.enabled
                           ? 'Notificar às ${controller.reminder.value.timeLabel}'
                           : 'Desativado',
-                      trailing: LumeMono(
-                        controller.reminder.value.enabled ? 'Ativo' : 'Inativo',
-                        color: scheme.secondary,
+                      trailing: _Chevron(
+                        LumeMono(controller.reminder.value.enabled ? 'Ativo' : 'Inativo', color: scheme.secondary),
                       ),
                       onTap: _editReminder,
                     ),
                   ],
                 ),
+              ),
+            ),
+            const SizedBox(height: 32),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Metas de leitura', style: text.headlineSmall),
+                Text('Ajuste diário e anual', style: text.labelSmall),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Obx(
+              () => _GoalCard(
+                title: 'Meta diária',
+                subtitle: 'Tempo mínimo de leitura por dia',
+                value: '${controller.dailyMinutes.value} min',
+                name: 'diária',
+                onLess: () => controller.changeDaily(-5),
+                onMore: () => controller.changeDaily(5),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Obx(
+              () => _GoalCard(
+                title: 'Meta anual',
+                subtitle: 'Livros concluídos em ${DateTime.now().year}',
+                value: '${controller.annualBooks.value} liv.',
+                name: 'anual',
+                onLess: () => controller.changeAnnual(-1),
+                onMore: () => controller.changeAnnual(1),
               ),
             ),
           ],
@@ -220,6 +251,106 @@ class _FolderRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _Chevron extends StatelessWidget {
+  const _Chevron(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 4,
+    children: [
+      child,
+      Icon(Icons.chevron_right, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
+    ],
+  );
+}
+
+class _GoalCard extends StatelessWidget {
+  const _GoalCard({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.name,
+    required this.onLess,
+    required this.onMore,
+  });
+
+  final String title;
+  final String subtitle;
+  final String value;
+  final String name;
+  final VoidCallback onLess;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return LumeCard(
+      child: Row(
+        spacing: 16,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                Text(title, style: text.titleMedium),
+                Text(subtitle, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+              ],
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              _StepButton(icon: Icons.remove, tooltip: 'Reduzir meta $name', onPressed: onLess),
+              SizedBox(
+                width: 52,
+                child: Text(
+                  value,
+                  textAlign: TextAlign.center,
+                  style: AppTheme.mono(context, color: scheme.onSurface),
+                ),
+              ),
+              _StepButton(icon: Icons.add, tooltip: 'Aumentar meta $name', onPressed: onMore),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepButton extends StatelessWidget {
+  const _StepButton({required this.icon, required this.tooltip, required this.onPressed});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 18),
+      style: IconButton.styleFrom(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        side: BorderSide(color: scheme.outlineVariant),
+        fixedSize: const Size(32, 32),
+        minimumSize: const Size(32, 32),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
     );
   }

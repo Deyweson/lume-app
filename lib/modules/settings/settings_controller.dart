@@ -24,6 +24,8 @@ class SettingsController extends GetxController {
 
   final folders = <LibraryFolder>[].obs;
   final reminder = const ReminderSettings().obs;
+  final dailyMinutes = SettingsRepository.defaultDailyMinutes.obs;
+  final annualBooks = SettingsRepository.defaultAnnualBooks.obs;
   RxBool get scanning => _progress.running;
   RxInt get done => _progress.done;
   RxInt get total => _progress.total;
@@ -37,8 +39,13 @@ class SettingsController extends GetxController {
     _subscription = _settings.watch().listen((values) {
       folders.assignAll(SettingsRepository.foldersFrom(values));
       reminder.value = ReminderSettings.from(values);
+      dailyMinutes.value = int.tryParse(values['dailyMinutes'] ?? '') ?? SettingsRepository.defaultDailyMinutes;
+      annualBooks.value = int.tryParse(values['annualBooks'] ?? '') ?? SettingsRepository.defaultAnnualBooks;
     });
   }
+
+  void changeDaily(int delta) => _settings.setDailyMinutes(dailyMinutes.value + delta);
+  void changeAnnual(int delta) => _settings.setAnnualBooks(annualBooks.value + delta);
 
   Future<void> changeTheme(AppThemeMode value) => _theme.change(value);
 

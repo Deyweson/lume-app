@@ -8,6 +8,7 @@ import '../../data/repositories/book_repository.dart';
 import '../../data/repositories/reading_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../services/reading/metrics.dart';
+import '../library/library_controller.dart';
 
 class MetricsController extends GetxController {
   MetricsController(this._books, this._reading, this._settings);
@@ -17,7 +18,7 @@ class MetricsController extends GetxController {
   final SettingsRepository _settings;
 
   final metrics = Rxn<Metrics>();
-  final period = ChartPeriod.month.obs;
+  final period = ChartPeriod.day.obs;
 
   /// Mês mostrado quando o período é "Mês"; nulo é o mês atual.
   final selectedMonth = Rxn<DateTime>();
@@ -63,9 +64,10 @@ class MetricsController extends GetxController {
   }
 
   void openFinishedBooks() => Get.toNamed(Routes.finishedBooks);
+  void openHistory() => Get.toNamed(Routes.history);
 
-  void changeDaily(int delta) => _settings.setDailyMinutes(dailyMinutes.value + delta);
-  void changeAnnual(int delta) => _settings.setAnnualBooks(annualBooks.value + delta);
+  /// Livros no histórico; lido dentro de um Obx, atualiza sozinho.
+  int historyCount() => Get.find<LibraryController>().history.length;
 
   @override
   void onClose() {

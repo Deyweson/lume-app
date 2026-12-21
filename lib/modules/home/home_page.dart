@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../services/reading/metrics.dart';
 import '../../shared/book_cover.dart';
 import '../../shared/lume_widgets.dart';
 import '../../shared/responsive.dart';
@@ -30,15 +29,6 @@ class HomePage extends GetView<HomeController> {
           final featuredCover = controller.featuredCover.value;
           if (metrics == null) return const SizedBox.shrink();
           final wide = Responsive.isWideLandscape(context);
-          final summary = _MetricsSummary(controller: controller, metrics: metrics);
-          final libraryButton = SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: controller.openLibrary,
-              icon: Icon(Icons.local_library_outlined, size: 20, color: scheme.secondary),
-              label: const Text('Biblioteca'),
-            ),
-          );
           final bookSection = LayoutBuilder(
             builder: (context, box) {
               // A capa cresce com o espaço livre (descontando título, progresso e botão),
@@ -150,124 +140,8 @@ class HomePage extends GetView<HomeController> {
               );
             },
           );
-          if (wide) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(32, 16, 32, 24),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 40,
-                children: [
-                  Expanded(
-                    flex: 4,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [summary, const Spacer(), libraryButton],
-                    ),
-                  ),
-                  Expanded(flex: 5, child: bookSection),
-                ],
-              ),
-            );
-          }
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-            child: Column(
-              children: [
-                summary,
-                Expanded(child: bookSection),
-                libraryButton,
-              ],
-            ),
-          );
+          return Padding(padding: EdgeInsets.fromLTRB(wide ? 32 : 20, 8, wide ? 32 : 20, 20), child: bookSection);
         }),
-      ),
-    );
-  }
-}
-
-class _MetricsSummary extends StatelessWidget {
-  const _MetricsSummary({required this.controller, required this.metrics});
-
-  final HomeController controller;
-  final Metrics metrics;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final goal = controller.dailyMinutes.value;
-    final minutes = metrics.todaySeconds ~/ 60;
-
-    Widget stat(String value, String label) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 0,
-        children: [
-          Text(value, style: text.headlineSmall?.copyWith(height: 1.1)),
-          Text(label, style: text.labelSmall?.copyWith(height: 1.2)),
-        ],
-      ),
-    );
-
-    return LumeCard(
-      onTap: controller.openMetrics,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Column(
-        spacing: 10,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const LumeLabel('Sua leitura'),
-              Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),
-            ],
-          ),
-          Row(
-            spacing: 8,
-            children: [
-              stat('${metrics.reading}', 'Em leitura'),
-              stat('${metrics.finished}', 'Concluídos'),
-              stat(formatDuration(metrics.totalSeconds), 'Horas lidas'),
-            ],
-          ),
-          const Divider(),
-          Row(
-            spacing: 16,
-            children: [
-              Expanded(
-                child: Column(
-                  spacing: 4,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Meta do dia', style: text.labelSmall),
-                        Text('$minutes/$goal min', style: text.labelSmall?.copyWith(color: scheme.onSurface)),
-                      ],
-                    ),
-                    LumeProgressBar(value: goal == 0 ? 0 : minutes / goal),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  spacing: 8,
-                  children: [
-                    Icon(Icons.local_fire_department, size: 18, color: scheme.secondary),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${metrics.streak} ${metrics.streak == 1 ? 'dia' : 'dias'}', style: text.labelLarge),
-                        Text('Sequência', style: text.labelSmall),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }
