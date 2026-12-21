@@ -11,7 +11,6 @@ class LibraryPage extends GetView<LibraryController> {
 
   /// A prévia da estante ocupa duas fileiras, com quantas capas couberem em cada uma.
   static const _previewRows = 2;
-  static const _previewHistory = 5;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +37,6 @@ class LibraryPage extends GetView<LibraryController> {
           final searching = controller.query.value.trim().isNotEmpty || controller.status.value != null;
           // Buscando ou filtrando, mostra tudo o que combina; senão, só as prévias.
           final shelf = searching ? controller.foundShelf : controller.shelf.take(previewBooks).toList();
-          final history = searching ? controller.foundHistory : controller.history.take(_previewHistory).toList();
           final total = controller.shelf.length;
           return CustomScrollView(
             slivers: [
@@ -86,27 +84,6 @@ class LibraryPage extends GetView<LibraryController> {
                       icon: const Icon(Icons.arrow_forward, size: 20),
                       label: const Text('Ver todos os livros'),
                     ),
-                  ),
-                ),
-              if (history.isNotEmpty)
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(side, 32, side, 20),
-                  sliver: SliverList.list(
-                    children: [
-                      SectionHeader(
-                        'Histórico',
-                        actionLabel: searching ? null : 'Ver todo histórico',
-                        onAction: () => Get.toNamed(Routes.history),
-                        trailing: 'Recentes e removidos',
-                      ),
-                      const SizedBox(height: 16),
-                      HistoryCard(
-                        books: history,
-                        secondsByBook: controller.secondsByBook,
-                        onTap: controller.open,
-                        onLongPress: controller.details,
-                      ),
-                    ],
                   ),
                 ),
               const SliverToBoxAdapter(child: SizedBox(height: 8)),
