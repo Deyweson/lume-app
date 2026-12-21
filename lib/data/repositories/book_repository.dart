@@ -159,6 +159,29 @@ class BookRepository {
     );
   }
 
+  /// Zera tudo o que a leitura gerou (status, progresso, posição, datas, nota, resenha,
+  /// marcadores, destaques e horas) e tira o livro de "Em leitura" e do histórico.
+  /// O livro, o arquivo e a capa ficam como estão.
+  Future<void> clearReadingData(String id) => _db.transaction(() async {
+    await (_db.delete(_db.highlights)..where((t) => t.bookId.equals(id))).go();
+    await (_db.delete(_db.bookmarks)..where((t) => t.bookId.equals(id))).go();
+    await (_db.delete(_db.readingSessions)..where((t) => t.bookId.equals(id))).go();
+    await _update(
+      id,
+      const BooksCompanion(
+        status: Value(ReadingStatus.none),
+        rating: Value(null),
+        review: Value(null),
+        startedOn: Value(null),
+        finishedOn: Value(null),
+        progress: Value(0),
+        position: Value(null),
+        currentPage: Value(null),
+        lastOpenedAt: Value(null),
+      ),
+    );
+  });
+
   static const _ignoredKey = 'ignoredBooks';
 
   /// Chave de um arquivo da pasta do usuário, para reconhecê-lo sem reler o conteúdo.

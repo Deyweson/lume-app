@@ -57,6 +57,33 @@ void main() {
 
   Future<Book> bookTitled(String title) async => (await books.all()).singleWhere((b) => b.title == title);
 
+  test('limpar dados de leitura tira o livro de "Em leitura" e mantém o livro', () async {
+    await scanner.scan(folders);
+    final book = await bookTitled('Dom Casmurro');
+    final reading = ReadingRepository(db);
+    await books.markOpened(book.id);
+    await books.savePosition(book.id, position: '12', progress: 0.4, currentPage: 12, pageCount: 30);
+    await reading.addTime(
+      id: 's1',
+      bookId: book.id,
+      day: '2026-12-21',
+      startedAt: DateTime(2026, 12, 21),
+      seconds: 300,
+    );
+    expect((await books.find(book.id))!.status, ReadingStatus.reading);
+
+    await books.clearReadingData(book.id);
+
+    final cleared = (await books.find(book.id))!;
+    expect(cleared.status, ReadingStatus.none);
+    expect(cleared.progress, 0);
+    expect(cleared.position, isNull);
+    expect(cleared.lastOpenedAt, isNull);
+    expect(cleared.startedOn, isNull);
+    expect(await reading.sessions(), isEmpty);
+    expect(cleared.title, 'Dom Casmurro');
+  });
+
   test('importa EPUB e PDF das pastas escolhidas, com título, autor e capa', () async {
     final result = await scanner.scan(folders);
     expect(result.added, 2);

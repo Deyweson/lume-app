@@ -12,7 +12,12 @@ import '../../shared/responsive.dart';
 class BookDetailsPage extends GetView<BookDetailsController> {
   const BookDetailsPage({super.key});
 
-  static const _statuses = [ReadingStatus.reading, ReadingStatus.finished, ReadingStatus.wantToRead];
+  static const _statuses = [
+    ReadingStatus.reading,
+    ReadingStatus.finished,
+    ReadingStatus.wantToRead,
+    ReadingStatus.none,
+  ];
 
   /// Resenha no Stitch: Crimson Pro 14 com entrelinha folgada (leading-relaxed).
   static TextStyle _review(TextTheme text) => text.bodyLarge!.copyWith(fontSize: 14, height: 1.625);
@@ -197,19 +202,18 @@ class BookDetailsPage extends GetView<BookDetailsController> {
               const SizedBox(height: 24),
               const LumeLabel('Status'),
               const SizedBox(height: 8),
-              Row(
+              Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final status in _statuses)
-                    Expanded(
-                      child: LumePill(
-                        label: switch (status) {
-                          ReadingStatus.reading => 'Em leitura',
-                          _ => status.label,
-                        },
-                        selected: controller.status.value == status,
-                        onTap: () => controller.changeStatus(status),
-                      ),
+                    LumePill(
+                      label: switch (status) {
+                        ReadingStatus.reading => 'Em leitura',
+                        _ => status.label,
+                      },
+                      selected: controller.status.value == status,
+                      onTap: () => controller.changeStatus(status),
                     ),
                 ],
               ),
@@ -299,6 +303,16 @@ class BookDetailsPage extends GetView<BookDetailsController> {
               ),
               const SizedBox(height: 24),
               OutlinedButton.icon(
+                onPressed: () => _confirmClear(context, book),
+                icon: const Icon(Icons.restart_alt, size: 20),
+                label: const Text('Limpar dados de leitura'),
+                style: OutlinedButton.styleFrom(
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
                 onPressed: () => _confirmDelete(context, book),
                 icon: const Icon(Icons.delete_outline, size: 20),
                 label: const Text('Excluir livro'),
@@ -316,6 +330,24 @@ class BookDetailsPage extends GetView<BookDetailsController> {
         }),
       ),
     );
+  }
+
+  Future<void> _confirmClear(BuildContext context, Book book) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Limpar dados de leitura?'),
+        content: Text(
+          '${book.title} sai de "Em leitura" e do histórico. Progresso, horas lidas, nota, resenha, '
+          'marcadores e destaques serão apagados. O livro continua na biblioteca.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Limpar')),
+        ],
+      ),
+    );
+    if (confirmed == true) await controller.clearReadingData();
   }
 
   void _confirmDelete(BuildContext context, Book book) {

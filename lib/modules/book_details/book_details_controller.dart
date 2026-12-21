@@ -78,6 +78,14 @@ class BookDetailsController extends GetxController {
     editingMeta.value = false;
   }
 
+  /// Tira o livro de "Em leitura" e apaga progresso, horas, nota, resenha, marcadores e
+  /// destaques, mantendo o livro na biblioteca.
+  Future<void> clearReadingData() async {
+    await _books.clearReadingData(bookId);
+    editingReview.value = false;
+    await _load();
+  }
+
   final deleting = false.obs;
 
   /// Exclui o livro com todos os dados (progresso, notas, resenha, marcadores,
