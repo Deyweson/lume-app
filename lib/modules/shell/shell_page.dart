@@ -20,7 +20,6 @@ class ShellPage extends GetView<ShellController> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Obx(() {
       final index = controller.index.value;
       return PopScope(
@@ -31,31 +30,78 @@ class ShellPage extends GetView<ShellController> {
         },
         child: Scaffold(
           body: IndexedStack(index: index, children: const [HomePage(), LibraryPage(), MetricsPage(), SettingsPage()]),
-          bottomNavigationBar: DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              border: Border(top: BorderSide(color: scheme.outlineVariant)),
-            ),
-            child: NavigationBar(
-              height: 64,
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              indicatorColor: scheme.primary.withValues(alpha: 0.2),
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              selectedIndex: index,
-              onDestinationSelected: controller.select,
-              destinations: [
-                for (final tab in _tabs)
-                  NavigationDestination(
-                    icon: Icon(tab.icon),
-                    selectedIcon: Icon(tab.selected, color: scheme.secondary),
-                    label: tab.label,
-                  ),
-              ],
+          bottomNavigationBar: SafeArea(
+            minimum: const EdgeInsets.only(bottom: 8),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: _FloatingBar(tabs: _tabs, selected: index, onSelected: controller.select),
             ),
           ),
         ),
       );
     });
+  }
+}
+
+/// Barra flutuante em cápsula: a aba ativa abre uma pílula com ícone e nome, as outras mostram só o ícone.
+class _FloatingBar extends StatelessWidget {
+  const _FloatingBar({required this.tabs, required this.selected, required this.onSelected});
+
+  final List<({String label, IconData icon, IconData selected})> tabs;
+  final int selected;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
+    return Container(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(color: scheme.outlineVariant),
+        boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 16, offset: Offset(0, 6))],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          for (var i = 0; i < tabs.length; i++)
+            Semantics(
+              button: true,
+              selected: i == selected,
+              label: tabs[i].label,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelected(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  height: 48,
+                  padding: EdgeInsets.symmetric(horizontal: i == selected ? 18 : 14),
+                  decoration: BoxDecoration(
+                    color: i == selected ? scheme.primary.withValues(alpha: 0.2) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: [
+                      Icon(
+                        i == selected ? tabs[i].selected : tabs[i].icon,
+                        size: 24,
+                        color: i == selected ? scheme.secondary : scheme.onSurfaceVariant,
+                      ),
+                      if (i == selected) Text(tabs[i].label, style: text.labelLarge?.copyWith(color: scheme.secondary)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
