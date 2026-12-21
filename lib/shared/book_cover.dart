@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/database/database.dart';
 
 class BookCover extends StatelessWidget {
-  const BookCover(this.book, {super.key, this.width, this.height, this.featured = false});
+  const BookCover(this.book, {super.key, this.width, this.height, this.featured = false, this.pathOverride});
 
   final Book book;
   final double? width;
@@ -13,6 +13,9 @@ class BookCover extends StatelessWidget {
 
   /// Capa em destaque: contorno na cor principal e sombra de lombada.
   final bool featured;
+
+  /// Imagem a usar no lugar da capa guardada (a versão em alta da tela inicial).
+  final String? pathOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -32,14 +35,14 @@ class BookCover extends StatelessWidget {
         ),
       ),
     );
-    final path = book.coverPath;
+    final path = pathOverride ?? book.coverPath;
     // Decodifica já no tamanho em que a capa aparece: o arquivo grande não ocupa memória nem trava a rolagem.
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     Widget cover(double? displayWidth) => Image.file(
       File(path!),
       fit: BoxFit.cover,
       cacheWidth: displayWidth == null || !displayWidth.isFinite ? null : (displayWidth * pixelRatio).ceil(),
-      filterQuality: FilterQuality.medium,
+      filterQuality: featured ? FilterQuality.high : FilterQuality.medium,
       errorBuilder: (_, _, _) => placeholder,
     );
     final image = path == null

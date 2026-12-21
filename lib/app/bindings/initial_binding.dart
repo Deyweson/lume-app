@@ -13,6 +13,7 @@ import '../../data/repositories/settings_repository.dart';
 import '../../modules/library/library_controller.dart';
 import '../../services/library/book_file_store.dart';
 import '../../services/library/cover_thumbnail.dart';
+import '../../services/library/featured_covers.dart';
 import '../../services/library/library_scanner.dart';
 import '../../services/library/scan_progress.dart';
 import '../../services/library/storage_gateway.dart';
@@ -23,6 +24,8 @@ class InitialBinding {
   static Future<void> register() async {
     final support = await getApplicationSupportDirectory();
     final cache = await getTemporaryDirectory();
+
+    final featuredDir = Directory(p.join(support.path, 'covers_hd'));
 
     final db = Get.put(AppDatabase(), permanent: true);
     final books = Get.put(BookRepository(db), permanent: true);
@@ -44,9 +47,15 @@ class InitialBinding {
       permanent: true,
     );
     Get.put(
-      BookFileStore(files: files, storage: storage, cacheDir: Directory(p.join(cache.path, 'books'))),
+      BookFileStore(
+        files: files,
+        storage: storage,
+        cacheDir: Directory(p.join(cache.path, 'books')),
+        featuredDir: featuredDir,
+      ),
       permanent: true,
     );
+    Get.put(FeaturedCovers(Get.find<BookFileStore>(), featuredDir), permanent: true);
 
     // Capas guardadas antes de serem reduzidas: encolhe uma vez, em segundo plano.
     unawaited(() async {

@@ -87,7 +87,13 @@ class HomePage extends GetView<HomeController> {
                                 mainAxisSize: MainAxisSize.min,
                                 spacing: 12,
                                 children: [
-                                  BookCover(book, width: coverWidth, height: coverHeight, featured: true),
+                                  BookCover(
+                                    book,
+                                    width: coverWidth,
+                                    height: coverHeight,
+                                    featured: true,
+                                    pathOverride: controller.featuredCover.value,
+                                  ),
                                   SizedBox(
                                     // Altura fixa: dois títulos de tamanhos diferentes não mexem no layout.
                                     height: 80,

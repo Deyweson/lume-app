@@ -9,18 +9,26 @@ import 'storage_gateway.dart';
 /// Os leitores precisam de um caminho local, então o livro é copiado para o
 /// cache do app quando é aberto.
 class BookFileStore {
-  BookFileStore({required this.files, required this.storage, required this.cacheDir});
+  BookFileStore({required this.files, required this.storage, required this.cacheDir, this.featuredDir});
 
   final FileRepository files;
   final StorageGateway storage;
   final Directory cacheDir;
+
+  /// Pasta das capas em alta da tela inicial.
+  final Directory? featuredDir;
 
   File _cached(Book book) => File(p.join(cacheDir.path, '${book.fingerprint}.${book.format.name}'));
 
   /// Apaga as cópias locais do livro (cache de leitura e capa). O arquivo
   /// original na pasta do usuário nunca é tocado.
   Future<void> discard(Book book) async {
-    for (final path in [_cached(book).path, '${_cached(book).path}.part', ?book.coverPath]) {
+    for (final path in [
+      _cached(book).path,
+      '${_cached(book).path}.part',
+      ?book.coverPath,
+      if (featuredDir != null) p.join(featuredDir!.path, '${book.id}.jpg'),
+    ]) {
       try {
         final file = File(path);
         if (await file.exists()) await file.delete();

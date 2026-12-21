@@ -37,7 +37,7 @@ Future<BookMetadata> readMetadata(File file, BookFormat format) async {
   if (format == BookFormat.comic) return readComicMetadata(path);
 
   final info = await Isolate.run(() => readPdfInfo(File(path).readAsBytesSync()));
-  return BookMetadata(title: info.title, author: info.author, cover: await _renderPdfCover(path));
+  return BookMetadata(title: info.title, author: info.author, cover: await renderPdfCover(path));
 }
 
 BookMetadata readEpubMetadata(String path) {
@@ -133,13 +133,13 @@ String? _pdfString(String object, String key) {
   return trimmed.isEmpty ? null : trimmed;
 }
 
-Future<Uint8List?> _renderPdfCover(String path) async {
+/// Renderiza a primeira página do PDF como capa (PNG) com [width] pixels de largura.
+Future<Uint8List?> renderPdfCover(String path, {double width = 360}) async {
   PdfDocument? document;
   try {
     await pdfrxFlutterInitialize();
     document = await PdfDocument.openFile(path);
     final page = document.pages.first;
-    const width = 360.0;
     final image = await page.renderForDisplay(
       fullWidth: width,
       fullHeight: width * page.height / page.width,
