@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:get/get.dart';
 
 import '../../app/theme/app_theme.dart';
@@ -26,6 +27,7 @@ class SearchField extends StatefulWidget {
 
 class SearchFieldState extends State<SearchField> {
   final _focus = FocusNode();
+  Timer? _debounce;
 
   @override
   void initState() {
@@ -35,8 +37,15 @@ class SearchFieldState extends State<SearchField> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _focus.dispose();
     super.dispose();
+  }
+
+  // Espera o usuário parar de digitar um instante antes de filtrar centenas de livros.
+  void _changed(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 200), () => widget.onChanged(value));
   }
 
   @override
@@ -57,7 +66,7 @@ class SearchFieldState extends State<SearchField> {
           Expanded(
             child: TextField(
               focusNode: _focus,
-              onChanged: widget.onChanged,
+              onChanged: _changed,
               style: text.bodyMedium,
               decoration: InputDecoration(
                 hintText: widget.hint,
@@ -134,7 +143,16 @@ class ShelfItem extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               LumeMono(percentLabel(book.progress)),
-              Text(book.format.name.toUpperCase(), style: text.labelSmall),
+              // Com a fonte do sistema grande, o formato encurta em vez de estourar a capa.
+              Flexible(
+                child: Text(
+                  book.format.name.toUpperCase(),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.labelSmall,
+                ),
+              ),
             ],
           ),
         ],
@@ -239,15 +257,6 @@ class HistoryRow extends StatelessWidget {
   }
 }
 
-/// Espera o usuário parar de digitar um instante antes de filtrar centenas de livros.
-ValueChanged<String> _debounced(ValueChanged<String> action) {
-  Timer? timer;
-  return (value) {
-    timer?.cancel();
-    timer = Timer(const Duration(milliseconds: 200), () => action(value));
-  };
-}
-
 /// Busca e chips de status; quem usa guarda o texto e o status.
 class SearchAndStatus extends StatelessWidget {
   const SearchAndStatus({
@@ -266,7 +275,7 @@ class SearchAndStatus extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 8,
     children: [
-      SearchField(onChanged: _debounced((value) => query.value = value), hint: hint),
+      SearchField(onChanged: (value) => query.value = value, hint: hint),
       Obx(
         () => Wrap(
           spacing: 8,
@@ -306,18 +315,27 @@ class SectionHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      spacing: 8,
       children: [
         Text(title, style: text.headlineSmall),
         if (actionLabel != null)
-          InkWell(
-            onTap: onAction,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(actionLabel!, style: text.labelSmall?.copyWith(color: scheme.primary)),
+          Flexible(
+            child: InkWell(
+              onTap: onAction,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  actionLabel!,
+                  textAlign: TextAlign.end,
+                  style: text.labelSmall?.copyWith(color: scheme.primary),
+                ),
+              ),
             ),
           )
         else if (trailing != null)
-          Text(trailing!, style: text.labelSmall),
+          Flexible(
+            child: Text(trailing!, textAlign: TextAlign.end, style: text.labelSmall),
+          ),
       ],
     );
   }
@@ -335,33 +353,48 @@ class BookGridSliver extends StatelessWidget {
   final void Function(Book) onLongPress;
 
   @override
-  Widget build(BuildContext context) => SliverLayoutBuilder(
-    builder: (context, constraints) {
-      const spacing = 16.0;
-      final columns = shelfColumns(constraints.crossAxisExtent);
-      final itemWidth = (constraints.crossAxisExtent - spacing * (columns - 1)) / columns;
-      final textHeight = MediaQuery.textScalerOf(context).scale(60) + 8;
-      return SliverGrid.builder(
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: columns,
-          mainAxisExtent: itemWidth * 1.5 + textHeight,
-          crossAxisSpacing: spacing,
-          mainAxisSpacing: 20,
-        ),
-        itemCount: books.length,
-        itemBuilder: (context, index) => ShelfItem(
-          book: books[index],
-          onTap: () => onTap(books[index]),
-          onLongPress: () => onLongPress(books[index]),
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    // Duas linhas de título (16 × 1,2), a linha da porcentagem (12/16) e os espaçamentos.
+    final textHeight = scaler.scale(16) * 2.4 + scaler.scale(12) * 16 / 12 + 14;
+    return SliverGrid.builder(
+      gridDelegate: _ShelfGridDelegate(textHeight),
+      itemCount: books.length,
+      itemBuilder: (context, index) =>
+          ShelfItem(book: books[index], onTap: () => onTap(books[index]), onLongPress: () => onLongPress(books[index])),
+    );
+  }
 }
 
-/// Linhas do histórico dentro de um cartão.
-class HistoryCard extends StatelessWidget {
-  const HistoryCard({
+// Calcula as colunas no layout: um SliverLayoutBuilder reconstruiria as capas visíveis a cada quadro da rolagem.
+class _ShelfGridDelegate extends SliverGridDelegate {
+  const _ShelfGridDelegate(this.textHeight);
+
+  final double textHeight;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    const spacing = 16.0;
+    final columns = shelfColumns(constraints.crossAxisExtent);
+    final width = (constraints.crossAxisExtent - spacing * (columns - 1)) / columns;
+    final height = width * 1.5 + textHeight;
+    return SliverGridRegularTileLayout(
+      crossAxisCount: columns,
+      mainAxisStride: height + 20,
+      crossAxisStride: width + spacing,
+      childMainAxisExtent: height,
+      childCrossAxisExtent: width,
+      reverseCrossAxis: axisDirectionIsReversed(constraints.crossAxisDirection),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_ShelfGridDelegate oldDelegate) => oldDelegate.textHeight != textHeight;
+}
+
+/// Linhas do histórico dentro de um cartão, montadas só quando aparecem na tela.
+class HistorySliver extends StatelessWidget {
+  const HistorySliver({
     super.key,
     required this.books,
     required this.secondsByBook,
@@ -375,22 +408,35 @@ class HistoryCard extends StatelessWidget {
   final void Function(Book) onLongPress;
 
   @override
-  Widget build(BuildContext context) => LumeCard(
-    padding: EdgeInsets.zero,
-    child: Column(
-      children: [
-        for (var i = 0; i < books.length; i++) ...[
-          if (i > 0) const Divider(),
-          HistoryRow(
-            book: books[i],
-            seconds: secondsByBook[books[i].id] ?? 0,
-            onTap: () => onTap(books[i]),
-            onLongPress: () => onLongPress(books[i]),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const radius = Radius.circular(8);
+    return DecoratedSliver(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: const BorderRadius.all(radius),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      sliver: SliverList.separated(
+        itemCount: books.length,
+        separatorBuilder: (_, _) => const Divider(),
+        itemBuilder: (context, index) => Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.vertical(
+            top: index == 0 ? radius : Radius.zero,
+            bottom: index == books.length - 1 ? radius : Radius.zero,
           ),
-        ],
-      ],
-    ),
-  );
+          clipBehavior: Clip.antiAlias,
+          child: HistoryRow(
+            book: books[index],
+            seconds: secondsByBook[books[index].id] ?? 0,
+            onTap: () => onTap(books[index]),
+            onLongPress: () => onLongPress(books[index]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Margem lateral usada nas telas com grade.

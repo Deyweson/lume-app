@@ -9,14 +9,19 @@ import 'package:get/get.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:livro_app/app/app.dart';
 import 'package:livro_app/app/routes/app_pages.dart';
+import 'package:livro_app/app/theme/theme_controller.dart';
 import 'package:livro_app/data/database/database.dart';
 import 'package:livro_app/data/repositories/book_repository.dart';
 import 'package:livro_app/data/repositories/file_repository.dart';
 import 'package:livro_app/data/repositories/reading_repository.dart';
 import 'package:livro_app/data/repositories/settings_repository.dart';
+import 'package:livro_app/modules/library/library_controller.dart';
 import 'package:livro_app/modules/reader/reader_controller.dart';
+import 'package:livro_app/modules/shell/shell_controller.dart';
 import 'package:livro_app/services/library/book_file_store.dart';
+import 'package:livro_app/services/library/featured_covers.dart';
 import 'package:livro_app/services/library/library_scanner.dart';
+import 'package:livro_app/services/library/scan_progress.dart';
 import 'package:livro_app/services/library/storage_gateway.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -56,7 +61,10 @@ void main() {
     final books = Get.put(BookRepository(db), permanent: true);
     final files = Get.put(FileRepository(db), permanent: true);
     final reading = Get.put(ReadingRepository(db), permanent: true);
-    Get.put(SettingsRepository(db), permanent: true);
+    final settings = Get.put(SettingsRepository(db), permanent: true);
+    await Get.put(ThemeController(settings), permanent: true).load();
+    Get.put(ScanProgress(), permanent: true);
+    Get.put(LibraryController(books, reading, files, settings), permanent: true);
     Get.put<StorageGateway>(storage, permanent: true);
     Get.put(
       LibraryScanner(
@@ -68,11 +76,17 @@ void main() {
       ),
       permanent: true,
     );
-    Get.put(BookFileStore(files: files, storage: storage, cacheDir: Directory('${dir.path}/books')), permanent: true);
+    final featuredDir = Directory('${dir.path}/hd');
+    final store = Get.put(
+      BookFileStore(files: files, storage: storage, cacheDir: Directory('${dir.path}/books'), featuredDir: featuredDir),
+      permanent: true,
+    );
+    Get.put(FeaturedCovers(store, featuredDir), permanent: true);
 
     await tester.pumpWidget(RepaintBoundary(key: captureKey, child: const LumeApp()));
     await settle(tester);
-    await tester.tap(find.text('Biblioteca'));
+    // O menu inferior só mostra o nome da aba ativa.
+    Get.find<ShellController>().select(ShellController.library);
     await settle(tester);
     await Get.find<LibraryScanner>().scan(['']);
     await settle(tester, 5);

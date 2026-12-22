@@ -33,42 +33,49 @@ class LibraryPage extends GetView<LibraryController> {
       body: SafeArea(
         child: Obx(() {
           final side = gridSide(context);
-          final previewBooks = _previewRows * shelfColumns(MediaQuery.sizeOf(context).width - 2 * side);
+          final previewBooks =
+              _previewRows *
+              shelfColumns(MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 2 * side);
           final searching = controller.query.value.trim().isNotEmpty || controller.status.value != null;
           // Buscando ou filtrando, mostra tudo o que combina; senão, só as prévias.
           final shelf = searching ? controller.foundShelf : controller.shelf.take(previewBooks).toList();
           final total = controller.shelf.length;
           return CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(side, 16, side, 0),
-                sliver: SliverList.list(
-                  children: [
-                    SearchAndStatus(query: controller.query, status: controller.status),
-                    const SizedBox(height: 32),
-                    if (!searching) ...[
-                      const SectionHeader('Pastas'),
-                      const SizedBox(height: 16),
-                      _Folders(controller: controller),
+                // Sem lista preguiçosa: o campo de busca não pode perder o texto ao sair da tela.
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SearchAndStatus(query: controller.query, status: controller.status),
                       const SizedBox(height: 32),
-                    ],
-                    SectionHeader(
-                      'Estante',
-                      actionLabel: !searching && total > previewBooks ? 'Ver todos ($total)' : null,
-                      onAction: () => Get.toNamed(Routes.books),
-                      trailing: 'EPUB, PDF & HQ',
-                    ),
-                    const SizedBox(height: 16),
-                    if (shelf.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32),
-                        child: Text(
-                          searching ? 'Nenhum livro encontrado.' : 'Nenhum livro na estante ainda.',
-                          textAlign: TextAlign.center,
-                          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
+                      if (!searching) ...[
+                        const SectionHeader('Pastas'),
+                        const SizedBox(height: 16),
+                        _Folders(controller: controller),
+                        const SizedBox(height: 32),
+                      ],
+                      SectionHeader(
+                        'Estante',
+                        actionLabel: !searching && total > previewBooks ? 'Ver todos ($total)' : null,
+                        onAction: () => Get.toNamed(Routes.books),
+                        trailing: 'EPUB, PDF & HQ',
                       ),
-                  ],
+                      const SizedBox(height: 16),
+                      if (shelf.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 32),
+                          child: Text(
+                            searching ? 'Nenhum livro encontrado.' : 'Nenhum livro na estante ainda.',
+                            textAlign: TextAlign.center,
+                            style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               SliverPadding(
@@ -102,12 +109,12 @@ class _Folders extends StatelessWidget {
 
   final LibraryController controller;
 
+  // Obx próprio: criar ou tirar uma pasta vazia não muda a estante, que é o que o Obx da tela observa.
   @override
-  Widget build(BuildContext context) {
-    final folders = controller.folders;
+  Widget build(BuildContext context) => Obx(() {
     final entries = <({String name, int count, Map<String, String> args})>[
       (name: 'Todos', count: controller.shelf.length, args: const {}),
-      for (final LibraryFolder folder in folders)
+      for (final LibraryFolder folder in controller.folders)
         (
           name: folder.name,
           count: controller.booksIn(folder.uri).length,
@@ -136,7 +143,7 @@ class _Folders extends StatelessWidget {
         );
       },
     );
-  }
+  });
 }
 
 class _FolderTile extends StatelessWidget {

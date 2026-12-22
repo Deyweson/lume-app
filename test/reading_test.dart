@@ -40,6 +40,14 @@ void main() {
       expect(t.take(), {'2026-12-16': 10});
     });
 
+    test('reiniciar sem pausa mantém o tempo já passado', () {
+      final t = timer();
+      wait(const Duration(minutes: 1));
+      t.start();
+      wait(const Duration(seconds: 10));
+      expect(t.take(), {'2026-12-16': 70});
+    });
+
     test('divide o tempo na virada do dia', () {
       now = DateTime(2026, 12, 16, 23, 59);
       final t = timer();

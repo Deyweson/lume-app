@@ -20,17 +20,19 @@ class BookCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Capas pequenas (listas) pedem letra e margem menores para o título ser legível.
+    final small = width != null && width! < 80;
     final placeholder = ColoredBox(
       color: scheme.surfaceContainer,
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.all(8),
+          padding: EdgeInsets.all(small ? 4 : 8),
           child: Text(
             book.title,
             textAlign: TextAlign.center,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 16, height: 1.2),
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: small ? 9 : 16, height: 1.2),
           ),
         ),
       ),
@@ -43,6 +45,8 @@ class BookCover extends StatelessWidget {
       fit: BoxFit.cover,
       cacheWidth: displayWidth == null || !displayWidth.isFinite ? null : (displayWidth * pixelRatio).ceil(),
       filterQuality: featured ? FilterQuality.high : FilterQuality.medium,
+      // A troca da capa pequena pela versão em alta não pisca.
+      gaplessPlayback: pathOverride != null,
       errorBuilder: (_, _, _) => placeholder,
     );
     final image = path == null

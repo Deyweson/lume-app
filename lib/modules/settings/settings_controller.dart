@@ -33,6 +33,9 @@ class SettingsController extends GetxController {
   RxInt get total => _progress.total;
   StreamSubscription<Map<String, String>>? _subscription;
 
+  /// Cobre o intervalo entre o toque e o início da varredura, quando [scanning] ainda é falso.
+  bool _busy = false;
+
   AppThemeMode get themeMode => _theme.mode.value;
 
   @override
@@ -49,8 +52,16 @@ class SettingsController extends GetxController {
   /// Abre o Manual Lume. Se a pessoa o excluiu da biblioteca, abre mesmo assim, sem recolocá-lo lá.
   Future<void> openManual() async => Get.toNamed(Routes.reader, arguments: await Get.find<ManualService>().idToOpen());
 
-  void changeDaily(int delta) => _settings.setDailyMinutes(dailyMinutes.value + delta);
-  void changeAnnual(int delta) => _settings.setAnnualBooks(annualBooks.value + delta);
+  // O valor muda na hora: toques seguidos não partem do número antigo enquanto o banco grava.
+  void changeDaily(int delta) {
+    dailyMinutes.value = (dailyMinutes.value + delta).clamp(5, 600);
+    _settings.setDailyMinutes(dailyMinutes.value);
+  }
+
+  void changeAnnual(int delta) {
+    annualBooks.value = (annualBooks.value + delta).clamp(1, 500);
+    _settings.setAnnualBooks(annualBooks.value);
+  }
 
   Future<void> changeTheme(AppThemeMode value) => _theme.change(value);
 
@@ -70,22 +81,32 @@ class SettingsController extends GetxController {
 
   Future<void> saveReminder(ReminderSettings value) => _settings.setReminder(value);
 
-  Future<void> chooseFolder() async {
-    if (scanning.value) return;
-    if (await _chooser.choose() != null) await scan();
-  }
+  Future<void> chooseFolder() => _exclusive(() async {
+    if (await _chooser.choose() != null) await _scan();
+  });
 
   /// Tira a pasta da lista e varre de novo com as que sobraram: livros que não estão
   /// em nenhuma delas saem da estante e ficam no Histórico, com notas e horas guardadas.
-  Future<void> removeFolder(LibraryFolder folder) async {
-    if (scanning.value) return;
+  Future<void> removeFolder(LibraryFolder folder) => _exclusive(() async {
     await _settings.removeFolder(folder.uri);
-    await scan(removal: true);
-  }
+    await _scan(removal: true);
+  });
 
   /// Varre todas as pastas da lista e mostra o andamento.
-  Future<void> scan({bool removal = false}) async {
-    if (scanning.value) return;
+  Future<void> scan() => _exclusive(_scan);
+
+  /// Uma ação de pastas por vez: toque duplo não abre dois seletores nem duas varreduras.
+  Future<void> _exclusive(Future<void> Function() action) async {
+    if (_busy || scanning.value) return;
+    _busy = true;
+    try {
+      await action();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _scan({bool removal = false}) async {
     final current = await _settings.folders();
     if (current.isEmpty && !removal) return;
     final uris = [for (final f in current) f.uri];

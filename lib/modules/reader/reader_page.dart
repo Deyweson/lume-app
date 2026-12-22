@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
 import 'package:get/get.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-import '../../app/routes/app_pages.dart';
 import '../../app/theme/app_theme.dart';
 import '../../data/database/database.dart';
 import '../../shared/book_cover.dart';
@@ -21,29 +21,38 @@ class ReaderPage extends GetView<ReaderController> {
 
   Widget _scaffold() => Builder(
     builder: (context) {
-      return Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              _hideable(_header(context)),
-              Expanded(child: Obx(_viewer)),
-              Obx(
-                () => Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        controller.page.value == null ? '' : '${controller.page.value}/${controller.pageCount.value}',
-                        style: AppTheme.mono(context),
-                      ),
-                      LumeMono(percentLabel(controller.progress.value)),
-                    ],
+      // Sem AppBar: os ícones da barra de status precisam acompanhar o tema da leitura.
+      final brightness = Theme.of(context).brightness;
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarBrightness: brightness,
+          statusBarIconBrightness: brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+        ),
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                _hideable(_header(context)),
+                Expanded(child: Obx(_viewer)),
+                Obx(
+                  () => Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          controller.page.value == null ? '' : '${controller.page.value}/${controller.pageCount.value}',
+                          style: AppTheme.mono(context),
+                        ),
+                        LumeMono(percentLabel(controller.progress.value)),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              _hideable(_footer(context)),
-            ],
+                _hideable(_footer(context)),
+              ],
+            ),
           ),
         ),
       );
@@ -68,7 +77,7 @@ class ReaderPage extends GetView<ReaderController> {
             const SizedBox(width: 4),
             Expanded(
               child: InkWell(
-                onTap: () => Get.toNamed(Routes.bookDetails, arguments: controller.bookId),
+                onTap: controller.standalone ? null : controller.openDetails,
                 child: Obx(
                   () => Text(
                     controller.book.value?.title ?? '',
@@ -113,37 +122,45 @@ class ReaderPage extends GetView<ReaderController> {
           return Column(
             spacing: 16,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    spacing: 4,
-                    children: [
-                      for (final theme in ReaderTheme.values)
-                        _themeChip(context, theme, selected: controller.theme.value == theme),
-                    ],
-                  ),
-                  _formatToggle(context, epub, comic),
-                ],
+              // Quebra a linha em telas estreitas ou com a fonte do sistema grande.
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        for (final theme in ReaderTheme.values)
+                          _themeChip(context, theme, selected: controller.theme.value == theme),
+                      ],
+                    ),
+                    _formatToggle(context, epub, comic),
+                  ],
+                ),
               ),
               if (!comic)
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  spacing: 8,
                   children: [
-                    Text(epub ? 'Tamanho da fonte' : 'Zoom do PDF', style: text.labelSmall),
+                    Expanded(child: Text(epub ? 'Tamanho da fonte' : 'Zoom do PDF', style: text.labelSmall)),
                     Row(
                       spacing: 8,
                       children: [
                         _stepButton(
                           context,
                           epub ? 'A-' : '-',
-                          epub ? () => controller.changeFontSize(-1) : () => controller.pdf.zoomDown(),
+                          epub ? () => controller.changeFontSize(-1) : () => controller.zoomPdf(zoomIn: false),
                         ),
                         if (epub) LumeMono('${controller.fontSize.value}px', color: scheme.onSurface),
                         _stepButton(
                           context,
                           epub ? 'A+' : '+',
-                          epub ? () => controller.changeFontSize(1) : () => controller.pdf.zoomUp(),
+                          epub ? () => controller.changeFontSize(1) : () => controller.zoomPdf(zoomIn: true),
                         ),
                       ],
                     ),
@@ -266,6 +283,7 @@ class ReaderPage extends GetView<ReaderController> {
       initialLocations: book.epubLocations,
       onLocationsGenerated: controller.onEpubLocations,
       onEpubLoaded: controller.onEpubLoaded,
+      onLoadError: (_) => controller.onEpubLoadError(),
       onRelocated: controller.onEpubRelocated,
       onChaptersLoaded: controller.onEpubChapters,
       onTouchDown: controller.onEpubTouchDown,
@@ -284,38 +302,42 @@ class ReaderPage extends GetView<ReaderController> {
         data: data,
         child: Align(
           alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: Responsive.contentMaxWidth),
-            child: Material(
-              color: data.colorScheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                side: BorderSide(color: data.colorScheme.outlineVariant),
-              ),
-              clipBehavior: Clip.antiAlias,
-              // Mantém o fim da lista acima da barra de navegação do Android.
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(title, style: data.textTheme.headlineSmall),
-                      ),
-                    ),
-                    Flexible(
-                      child: Obx(
-                        () => ListView(
-                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-                          shrinkWrap: true,
-                          children: children(),
+          // Um sumário longo não sobe para baixo da barra de status.
+          child: SafeArea(
+            bottom: false,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: Responsive.contentMaxWidth),
+              child: Material(
+                color: data.colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                  side: BorderSide(color: data.colorScheme.outlineVariant),
+                ),
+                clipBehavior: Clip.antiAlias,
+                // Mantém o fim da lista acima da barra de navegação do Android.
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(title, style: data.textTheme.headlineSmall),
                         ),
                       ),
-                    ),
-                  ],
+                      Flexible(
+                        child: Obx(
+                          () => ListView(
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                            shrinkWrap: true,
+                            children: children(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -323,6 +345,7 @@ class ReaderPage extends GetView<ReaderController> {
         ),
       ),
       isScrollControlled: true,
+      ignoreSafeArea: false,
       backgroundColor: Colors.transparent,
     );
   }

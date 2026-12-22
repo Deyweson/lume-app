@@ -41,9 +41,7 @@ class ShareBookController extends GetxController {
   Future<void> _load() async {
     final value = await _books.find(bookId);
     if (value == null) return;
-    secondsRead.value = (await _reading.sessions())
-        .where((s) => s.bookId == bookId)
-        .fold(0, (sum, s) => sum + s.seconds);
+    secondsRead.value = await _reading.secondsOfBook(bookId);
     book.value = value;
   }
 
@@ -51,8 +49,12 @@ class ShareBookController extends GetxController {
     final boundary = cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null) return null;
     final image = await boundary.toImage(pixelRatio: 3);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    return data?.buffer.asUint8List();
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data?.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
   }
 
   String get _fileName => 'lume-${bookId.substring(0, 8)}.png';
@@ -69,6 +71,8 @@ class ShareBookController extends GetxController {
   Future<void> save() => _run(() async {
     final bytes = await _render();
     if (bytes == null) throw StateError('sem imagem');
+    // Até o Android 10 salvar no álbum exige permissão; nos mais novos isto não pergunta nada.
+    if (!await Gal.requestPermission(toAlbum: true)) throw StateError('sem permissão');
     await Gal.putImageBytes(bytes, album: 'Lume', name: _fileName.replaceFirst('.png', ''));
     feedback.value = 'Imagem salva na galeria.';
   }, error: 'Não foi possível salvar a imagem. Verifique a permissão de fotos.');

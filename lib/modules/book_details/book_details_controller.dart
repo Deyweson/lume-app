@@ -7,6 +7,7 @@ import '../../data/repositories/book_repository.dart';
 import '../../data/repositories/reading_repository.dart';
 import '../../services/library/book_file_store.dart';
 import '../../services/library/book_metadata.dart';
+import '../reader/reader_controller.dart';
 
 class BookDetailsController extends GetxController {
   BookDetailsController(this.bookId, this._books, this._reading, this._store);
@@ -42,16 +43,27 @@ class BookDetailsController extends GetxController {
   Future<void> _load() async {
     final value = await _books.find(bookId);
     if (value == null) return;
+    final seconds = await _reading.secondsOfBook(bookId);
+    if (isClosed) return;
+    _showStored(value);
+    review.text = value.review ?? '';
+    savedReview.value = value.review ?? '';
+    secondsRead.value = seconds;
+    book.value = value;
+  }
+
+  void _showStored(Book value) {
     status.value = value.status;
     rating.value = value.rating;
     startedOn.value = value.startedOn;
     finishedOn.value = value.finishedOn;
-    review.text = value.review ?? '';
-    savedReview.value = value.review ?? '';
-    secondsRead.value = (await _reading.sessions())
-        .where((s) => s.bookId == bookId)
-        .fold(0, (total, s) => total + s.seconds);
-    book.value = value;
+  }
+
+  /// O leitor deste livro, quando os detalhes foram abertos por cima dele.
+  ReaderController? get _openReader {
+    if (!Get.isRegistered<ReaderController>()) return null;
+    final reader = Get.find<ReaderController>();
+    return reader.bookId == bookId ? reader : null;
   }
 
   void openMeta({required bool focusAuthor}) {
@@ -60,7 +72,9 @@ class BookDetailsController extends GetxController {
     titleInput.text = value.title;
     authorInput.text = value.author == unknownAuthor ? '' : value.author;
     editingMeta.value = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => (focusAuthor ? authorFocus : titleFocus).requestFocus());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!isClosed) (focusAuthor ? authorFocus : titleFocus).requestFocus();
+    });
   }
 
   void cancelMeta() => editingMeta.value = false;
@@ -94,10 +108,15 @@ class BookDetailsController extends GetxController {
     if (deleting.value) return;
     deleting.value = true;
     try {
+      final reader = _openReader;
       final deleted = await _books.deleteWithData(bookId);
+      reader?.discard();
       if (deleted != null) await _store.discard(deleted);
+      // Com um aviso aberto, o primeiro "voltar" do Get só fecharia o aviso.
+      if (Get.isSnackbarOpen) await Get.closeCurrentSnackbar();
       Get.back(); // fecha o modal
       Get.back(); // sai dos detalhes
+      if (reader != null) Get.back(); // sai do leitor do livro excluído
     } catch (_) {
       deleting.value = false;
       Get.back();
@@ -107,7 +126,15 @@ class BookDetailsController extends GetxController {
 
   void share() => Get.toNamed(Routes.shareBook, arguments: bookId);
 
-  void continueReading() => Get.offNamed(Routes.reader, arguments: bookId);
+  /// Volta ao leitor que já está por baixo, em vez de empilhar um segundo com o mesmo controller.
+  Future<void> continueReading() async {
+    if (_openReader == null) {
+      Get.offNamed(Routes.reader, arguments: bookId);
+      return;
+    }
+    if (Get.isSnackbarOpen) await Get.closeCurrentSnackbar();
+    Get.back();
+  }
 
   Future<void> rate(int stars) async {
     rating.value = rating.value == stars ? null : stars;
@@ -140,7 +167,7 @@ class BookDetailsController extends GetxController {
     editingReview.toggle();
   }
 
-  /// Grava tudo o que está na tela. Devolve falso se os dados são inválidos.
+  /// Grava tudo o que está na tela. Se os dados são inválidos, avisa, volta ao que está salvo e devolve falso.
   Future<bool> _save() async {
     try {
       await _books.saveDetails(
@@ -151,10 +178,15 @@ class BookDetailsController extends GetxController {
         startedOn: startedOn.value,
         finishedOn: finishedOn.value,
       );
-      return true;
-    } on ArgumentError {
+    } on ArgumentError catch (e) {
+      final stored = book.value;
+      if (stored != null) _showStored(stored);
+      Get.snackbar('Não foi possível salvar', '${e.message}.');
       return false;
     }
+    // Capa (selo de concluído) e progresso vêm do livro gravado.
+    book.value = await _books.find(bookId) ?? book.value;
+    return true;
   }
 
   @override

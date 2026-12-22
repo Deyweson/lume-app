@@ -59,6 +59,7 @@ class _ComicPageState extends State<_ComicPage> {
     builder: (context, snapshot) {
       if (snapshot.hasError) return const Center(child: Text('Não foi possível carregar esta página.'));
       if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+      final maxSide = (MediaQuery.sizeOf(context).longestSide * MediaQuery.devicePixelRatioOf(context) * 1.5).round();
       return LayoutBuilder(
         builder: (context, box) => GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -69,8 +70,14 @@ class _ComicPageState extends State<_ComicPage> {
               maxScale: 5,
               panEnabled: widget.controller.comicZoomed.value,
               child: SizedBox.expand(
-                child: Image.memory(
-                  snapshot.data!,
+                child: Image(
+                  // Só reduz digitalizações enormes, que ocupariam centenas de MB; sobra folga para o zoom.
+                  image: ResizeImage(
+                    MemoryImage(snapshot.data!),
+                    width: maxSide,
+                    height: maxSide,
+                    policy: ResizeImagePolicy.fit,
+                  ),
                   fit: BoxFit.contain,
                   gaplessPlayback: true,
                   errorBuilder: (_, _, _) => const Center(child: Text('Imagem não suportada.')),

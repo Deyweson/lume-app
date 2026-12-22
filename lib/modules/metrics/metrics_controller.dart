@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:get/get.dart';
 
 import '../../app/routes/app_pages.dart';
@@ -27,10 +28,13 @@ class MetricsController extends GetxController {
   final _subscriptions = <StreamSubscription<Object?>>[];
   List<Book>? _allBooks;
   List<ReadingSession>? _sessions;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void onInit() {
     super.onInit();
+    // "Hoje" muda com o app parado em segundo plano: ao voltar, refaz meta do dia, sequência e gráfico.
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
     _subscriptions.addAll([
       _books.watchAll().listen((value) {
         _allBooks = value;
@@ -51,7 +55,11 @@ class MetricsController extends GetxController {
     final books = _allBooks;
     final sessions = _sessions;
     if (books == null || sessions == null) return;
-    metrics.value = Metrics(sessions: sessions, books: books, now: DateTime.now());
+    final value = Metrics(sessions: sessions, books: books, now: DateTime.now());
+    // O mês escolhido pode deixar de existir (dados de leitura apagados): volta ao atual.
+    final selected = selectedMonth.value;
+    if (selected != null && !value.months().contains(selected)) selectedMonth.value = null;
+    metrics.value = value;
   }
 
   DateTime get month => selectedMonth.value ?? DateTime(metrics.value!.now.year, metrics.value!.now.month);
@@ -71,6 +79,7 @@ class MetricsController extends GetxController {
 
   @override
   void onClose() {
+    _lifecycle.dispose();
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }

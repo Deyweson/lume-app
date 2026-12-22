@@ -9,6 +9,7 @@ import 'package:get/get.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../app/routes/app_pages.dart';
 import '../../data/database/database.dart';
 import '../../data/repositories/book_repository.dart';
 import '../../data/repositories/reading_repository.dart';
@@ -72,7 +73,12 @@ class ReaderController extends GetxController {
   bool _epubReady = false;
 
   /// Manual aberto pelos Ajustes sem estar na biblioteca: nada dele é guardado no banco.
-  bool get _standalone => bookId == ManualBook.virtualId;
+  bool get standalone => bookId == ManualBook.virtualId;
+
+  /// O livro foi excluído com o leitor ainda aberto.
+  bool _discarded = false;
+
+  bool get _persists => !standalone && !_discarded;
 
   @override
   void onInit() {
@@ -81,8 +87,11 @@ class ReaderController extends GetxController {
   }
 
   Future<void> _open() async {
-    final value = await _books.find(bookId) ?? (_standalone ? ManualBook.virtual() : null);
-    if (value == null) return;
+    final value = await _books.find(bookId) ?? (standalone ? ManualBook.virtual() : null);
+    if (value == null) {
+      error.value = 'Este livro não está mais na biblioteca.';
+      return;
+    }
     book.value = value;
     position.value = value.position;
     progress.value = value.progress;
@@ -91,7 +100,12 @@ class ReaderController extends GetxController {
     theme.value = ReaderTheme.values.asNameMap()[await _settings.get('readerTheme')] ?? ReaderTheme.light;
     fontSize.value = int.tryParse(await _settings.get('fontSize') ?? '') ?? fontSize.value;
 
-    final local = await _fileStore.open(value);
+    File? local;
+    try {
+      local = await _fileStore.open(value);
+    } catch (_) {
+      // Fica nulo e mostra o aviso abaixo, em vez de carregar para sempre.
+    }
     if (isClosed) return;
     if (local == null) {
       error.value =
@@ -99,7 +113,7 @@ class ReaderController extends GetxController {
           'Seus dados de leitura foram mantidos.';
       return;
     }
-    if (!_standalone) await _books.markOpened(bookId);
+    if (!standalone) await _books.markOpened(bookId);
     if (isClosed) return;
     if (value.format == BookFormat.comic) {
       try {
@@ -128,14 +142,14 @@ class ReaderController extends GetxController {
   Future<void> Function()? _pendingSave;
 
   void _saveLater(Future<void> Function() save) {
-    if (_standalone) return;
+    if (!_persists) return;
     _pendingSave = save;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(seconds: 1), flushPosition);
   }
 
   Future<void> flushPosition() async {
-    if (_standalone) return;
+    if (!_persists) return;
     _saveTimer?.cancel();
     final save = _pendingSave;
     _pendingSave = null;
@@ -150,7 +164,10 @@ class ReaderController extends GetxController {
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     _ticker = Timer.periodic(const Duration(seconds: 15), (_) => saveTime());
     _lifecycle = AppLifecycleListener(
-      onResume: timer.start,
+      // Também é chamado ao fechar a barra de notificações; reiniciar ali descartaria o tempo ainda não somado.
+      onResume: () {
+        if (!timer.isRunning) timer.start();
+      },
       onHide: () {
         timer.pause();
         flushPosition();
@@ -164,7 +181,7 @@ class ReaderController extends GetxController {
   }
 
   Future<void> saveTime() async {
-    if (_standalone) return;
+    if (!_persists) return;
     for (final MapEntry(key: day, value: seconds) in timer.take().entries) {
       await _reading.addTime(
         id: _sessionIds.putIfAbsent(day, const Uuid().v4),
@@ -178,13 +195,21 @@ class ReaderController extends GetxController {
 
   void clearSelection() => hasSelection.value = false;
 
-  void goTo(String target) {
-    timer.interaction();
-    if (book.value!.format == BookFormat.epub) {
-      epub.display(cfi: target);
-    } else {
-      pdf.goToPage(pageNumber: int.parse(target.split(':').first), duration: Duration.zero);
-    }
+  /// Chamado quando o livro é excluído pelos detalhes: nada mais dele vai para o banco.
+  void discard() {
+    _discarded = true;
+    _saveTimer?.cancel();
+    _pendingSave = null;
+  }
+
+  /// Abre os detalhes já com a posição e o tempo gravados, e relê o livro na volta (título pode ter mudado).
+  Future<void> openDetails() async {
+    await flushPosition();
+    await saveTime();
+    if (isClosed) return;
+    await Get.toNamed(Routes.bookDetails, arguments: bookId);
+    final fresh = await _books.find(bookId);
+    if (!isClosed && fresh != null) book.value = fresh;
   }
 
   // ----- aparência e navegação -----
@@ -200,9 +225,17 @@ class ReaderController extends GetxController {
   }
 
   Future<void> changeFontSize(int delta) async {
-    fontSize.value = (fontSize.value + delta).clamp(minFontSize, maxFontSize);
+    final size = (fontSize.value + delta).clamp(minFontSize, maxFontSize);
+    if (size == fontSize.value) return;
+    fontSize.value = size;
     if (_epubReady) await epub.setFontSize(fontSize: fontSize.value.toDouble());
     await _settings.set('fontSize', '${fontSize.value}');
+  }
+
+  void zoomPdf({required bool zoomIn}) {
+    // Os botões aparecem antes de o documento terminar de abrir.
+    if (!pdf.isReady) return;
+    zoomIn ? pdf.zoomUp() : pdf.zoomDown();
   }
 
   EpubTheme get epubTheme => EpubTheme.custom(
@@ -214,7 +247,12 @@ class ReaderController extends GetxController {
     final result = <Chapter>[];
     void add(List<EpubChapter> items, int depth) {
       for (final item in items) {
-        result.add(Chapter(item.title.trim(), depth, () => goTo(item.href)));
+        result.add(
+          Chapter(item.title.trim(), depth, () {
+            timer.interaction();
+            epub.display(cfi: item.href);
+          }),
+        );
         add(item.subitems, depth + 1);
       }
     }
@@ -232,6 +270,7 @@ class ReaderController extends GetxController {
       }
     }
 
+    if (isClosed || !pdf.isReady) return;
     add(await pdf.document.loadOutline(), 0);
     chapters.assignAll(result);
   }
@@ -264,8 +303,9 @@ class ReaderController extends GetxController {
       toggleChrome();
       return true;
     }
+    if (!pdf.isReady) return false;
     final current = pdf.pageNumber;
-    if (hasSelection.value || current == null || !pdf.isReady) return false;
+    if (current == null) return false;
     if (x < 0.25 && current > 1) {
       pdf.goToPage(pageNumber: current - 1, duration: Duration.zero);
       return true;
@@ -284,7 +324,8 @@ class ReaderController extends GetxController {
     _comicCache.removeWhere((key, _) => (key - index).abs() > 2);
     for (final i in [index, index + 1, index - 1]) {
       if (i >= 0 && i < comicPages.length) {
-        _comicCache.putIfAbsent(i, () => readComicPage(file.value!.path, comicPages[i]));
+        // Uma vizinha com defeito não vira erro solto; quem a exibir ainda recebe a falha.
+        _comicCache.putIfAbsent(i, () => readComicPage(file.value!.path, comicPages[i])..ignore());
       }
     }
     return _comicCache[index]!;
@@ -292,6 +333,8 @@ class ReaderController extends GetxController {
 
   Future<void> onComicPageChanged(int index) async {
     final number = index + 1;
+    // A página nova abre sem zoom (virar por toque funciona mesmo com a anterior ampliada).
+    comicZoomed.value = false;
     page.value = number;
     position.value = '$number';
     progress.value = number / comicPages.length;
@@ -326,6 +369,11 @@ class ReaderController extends GetxController {
     _epubReady = true;
   }
 
+  void onEpubLoadError() {
+    if (isClosed) return;
+    error.value = 'Não foi possível ler este EPUB. O arquivo pode estar corrompido ou protegido.';
+  }
+
   Future<void> onEpubRelocated(EpubLocation location) async {
     // Antes de carregar, o leitor ainda não está na posição salva.
     if (!_epubReady) return;
@@ -336,7 +384,9 @@ class ReaderController extends GetxController {
     _saveLater(() => _books.savePosition(bookId, position: location.startCfi, progress: value));
   }
 
-  Future<void> onEpubLocations(String locations) => _books.saveEpubLocations(bookId, locations);
+  Future<void> onEpubLocations(String locations) async {
+    if (_persists) await _books.saveEpubLocations(bookId, locations);
+  }
 
   void onEpubSelected(EpubTextSelection selection) {
     hasSelection.value = true;

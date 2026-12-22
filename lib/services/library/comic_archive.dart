@@ -6,19 +6,20 @@ import 'package:path/path.dart' as p;
 
 const _imageExtensions = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'};
 
+List<String> _pageNames(Iterable<String> paths) => [
+  for (final path in paths)
+    if (_imageExtensions.contains(p.posix.extension(path).toLowerCase()) &&
+        !p.posix.basename(path).startsWith('.') &&
+        !path.startsWith('__MACOSX/'))
+      path,
+]..sort(naturalCompare);
+
 /// Páginas de uma HQ (CBZ ou CBR) na ordem de leitura: imagens por nome, com números naturais
 /// (`2.jpg` antes de `10.jpg`).
 Future<List<String>> listComicPages(String path) => Isolate.run(() async {
   final archive = await openArchiveFile(path);
   try {
-    final names = [
-      for (final entry in archive.files)
-        if (_imageExtensions.contains(p.posix.extension(entry.path).toLowerCase()) &&
-            !p.posix.basename(entry.path).startsWith('.') &&
-            !entry.path.startsWith('__MACOSX/'))
-          entry.path,
-    ]..sort(naturalCompare);
-    return names;
+    return _pageNames(archive.files.map((entry) => entry.path));
   } finally {
     await archive.close();
   }
@@ -28,13 +29,7 @@ Future<List<String>> listComicPages(String path) => Isolate.run(() async {
 Future<({String name, Uint8List bytes})?> readComicCover(String path) => Isolate.run(() async {
   final archive = await openArchiveFile(path);
   try {
-    final names = [
-      for (final entry in archive.files)
-        if (_imageExtensions.contains(p.posix.extension(entry.path).toLowerCase()) &&
-            !p.posix.basename(entry.path).startsWith('.') &&
-            !entry.path.startsWith('__MACOSX/'))
-          entry.path,
-    ]..sort(naturalCompare);
+    final names = _pageNames(archive.files.map((entry) => entry.path));
     if (names.isEmpty) return null;
     return (name: names.first, bytes: await archive.readBytes(archive.entry(names.first)!, maxSize: 100 << 20));
   } finally {

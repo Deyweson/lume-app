@@ -93,11 +93,12 @@ class SettingsRepository {
       if (f.uri != uri) f,
   ]);
 
-  Future<void> setReminder(ReminderSettings value) async {
+  /// As três chaves mudam juntas, com um aviso só para quem observa.
+  Future<void> setReminder(ReminderSettings value) => _db.transaction(() async {
     await set('reminderEnabled', value.enabled ? '1' : '0');
     await set('reminderTime', '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}');
     await set('reminderDays', (value.days.toList()..sort()).join());
-  }
+  });
 
   Future<void> setDailyMinutes(int minutes) => set('dailyMinutes', '${minutes.clamp(5, 600)}');
 

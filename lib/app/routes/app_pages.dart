@@ -17,14 +17,11 @@ import '../../modules/share_book/share_book_page.dart';
 
 abstract class Routes {
   static const home = '/';
-  static const library = '/biblioteca';
   static const books = '/livros';
   static const history = '/historico';
   static const reader = '/leitor';
-  static const metrics = '/metricas';
   static const bookDetails = '/livro';
   static const folderPicker = '/pastas';
-  static const settings = '/configuracoes';
   static const shareBook = '/compartilhar';
   static const finishedBooks = '/livros-lidos';
 }

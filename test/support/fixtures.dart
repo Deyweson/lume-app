@@ -7,7 +7,8 @@ import 'package:archive/archive.dart';
 Uint8List buildEpub({String title = 'Dom Casmurro', String author = 'Machado de Assis'}) {
   final archive = Archive();
   void add(String name, List<int> bytes, {bool compress = true}) {
-    final file = ArchiveFile(name, bytes.length, bytes);
+    // Data fixa: com a hora atual, duas "cópias" geradas em segundos diferentes teriam bytes diferentes.
+    final file = ArchiveFile(name, bytes.length, bytes)..lastModTime = 0;
     if (!compress) file.compression = CompressionType.none;
     archive.addFile(file);
   }

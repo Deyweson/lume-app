@@ -31,8 +31,11 @@ class FeaturedCovers {
 
   Future<String?> _build(Book book) async {
     final target = _fileOf(book);
-    if (await target.exists()) return target.path;
     try {
+      // A capa pequena mais nova que a em alta indica que o arquivo do livro mudou.
+      if (await target.exists() && !(await File(book.coverPath!).lastModified()).isAfter(await target.lastModified())) {
+        return target.path;
+      }
       final source = await _files.open(book);
       if (source == null) return null;
       final cover = book.format == BookFormat.pdf

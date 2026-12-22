@@ -50,20 +50,11 @@ class SettingsPage extends GetView<SettingsController> {
             Obx(() {
               final count = controller.folders.length;
               final scanning = controller.scanning.value;
-              final total = controller.total.value;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 16,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Pastas da biblioteca', style: text.headlineSmall),
-                      Text('$count ${count == 1 ? 'pasta' : 'pastas'}', style: text.labelSmall),
-                    ],
-                  ),
+                  _SectionHeader(title: 'Pastas da biblioteca', trailing: _folderCount(count)),
                   LumeCard(
                     padding: EdgeInsets.zero,
                     child: count == 0
@@ -111,30 +102,7 @@ class SettingsPage extends GetView<SettingsController> {
                       ),
                     ],
                   ),
-                  if (scanning)
-                    LumeCard(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        spacing: 4,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Varrendo $count ${count == 1 ? 'pasta' : 'pastas'} · ${controller.done.value} de $total arquivos',
-                                  style: text.labelSmall,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              if (total > 0)
-                                LumeMono(percentLabel(controller.done.value / total), color: scheme.secondary),
-                            ],
-                          ),
-                          LumeProgressBar(value: total == 0 ? null : controller.done.value / total),
-                        ],
-                      ),
-                    ),
+                  if (scanning) _ScanProgressCard(controller: controller),
                 ],
               );
             }),
@@ -172,20 +140,19 @@ class SettingsPage extends GetView<SettingsController> {
                       trailing: _Chevron(Icon(Icons.menu_book_outlined, size: 20, color: scheme.secondary)),
                       onTap: controller.openManual,
                     ),
+                    const Divider(),
+                    row(
+                      title: 'Licenças',
+                      subtitle: 'Fontes e bibliotecas usadas no app',
+                      trailing: _Chevron(Icon(Icons.description_outlined, size: 20, color: scheme.secondary)),
+                      onTap: () => showLicensePage(context: context, applicationName: 'Lume'),
+                    ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 32),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Metas de leitura', style: text.headlineSmall),
-                Text('Ajuste diário e anual', style: text.labelSmall),
-              ],
-            ),
+            const _SectionHeader(title: 'Metas de leitura', trailing: 'Ajuste diário e anual'),
             const SizedBox(height: 16),
             Obx(
               () => _GoalCard(
@@ -226,6 +193,73 @@ class SettingsPage extends GetView<SettingsController> {
 
   void _chooseTheme(BuildContext context) {
     LumeSheet.show(ThemeSheet(current: controller.themeMode, onApply: controller.changeTheme));
+  }
+}
+
+String _folderCount(int count) => '$count ${count == 1 ? 'pasta' : 'pastas'}';
+
+/// Título de seção com um detalhe à direita; com fonte grande os dois quebram linha em vez de estourar.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, required this.trailing});
+
+  final String title;
+  final String trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: 8,
+      children: [
+        Expanded(child: Text(title, style: text.headlineSmall)),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 160),
+          child: Text(trailing, textAlign: TextAlign.end, style: text.labelSmall),
+        ),
+      ],
+    );
+  }
+}
+
+/// Andamento da varredura, num Obx próprio: cada arquivo lido redesenha só este cartão.
+class _ScanProgressCard extends StatelessWidget {
+  const _ScanProgressCard({required this.controller});
+
+  final SettingsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return LumeCard(
+      padding: const EdgeInsets.all(8),
+      child: Obx(() {
+        final done = controller.done.value;
+        final total = controller.total.value;
+        final fraction = total == 0 ? null : done / total;
+        return Column(
+          spacing: 4,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Varrendo ${_folderCount(controller.folders.length)} · $done de $total arquivos',
+                    style: text.labelSmall,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (fraction != null) LumeMono(percentLabel(fraction), color: scheme.secondary),
+              ],
+            ),
+            LumeProgressBar(value: fraction),
+          ],
+        );
+      }),
+    );
   }
 }
 
@@ -321,10 +355,10 @@ class _GoalCard extends StatelessWidget {
               _StepButton(icon: Icons.remove, tooltip: 'Reduzir meta $name', onPressed: onLess),
               SizedBox(
                 width: 52,
-                child: Text(
-                  value,
-                  textAlign: TextAlign.center,
-                  style: AppTheme.mono(context, color: scheme.onSurface),
+                // "500 liv." ou fonte grande não cabem na largura fixa: encolhe em vez de quebrar.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(value, style: AppTheme.mono(context, color: scheme.onSurface)),
                 ),
               ),
               _StepButton(icon: Icons.add, tooltip: 'Aumentar meta $name', onPressed: onMore),

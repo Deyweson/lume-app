@@ -40,26 +40,30 @@ class BookListPage extends GetView<BookListController> {
           final books = controller.found;
           final searching = controller.query.value.trim().isNotEmpty || controller.status.value != null;
           return CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(side, 16, side, 16),
-                sliver: SliverList.list(
-                  children: [
-                    SearchAndStatus(
-                      query: controller.query,
-                      status: controller.status,
-                      hint: inFolder ? 'Buscar em ${controller.title}...' : 'Buscar título ou autor...',
-                    ),
-                    if (books.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32),
-                        child: Text(
-                          searching ? 'Nenhum livro encontrado.' : 'Nenhum livro aqui ainda.',
-                          textAlign: TextAlign.center,
-                          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SearchAndStatus(
+                        query: controller.query,
+                        status: controller.status,
+                        hint: inFolder ? 'Buscar em ${controller.title}...' : 'Buscar título ou autor...',
                       ),
-                  ],
+                      if (books.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 32),
+                          child: Text(
+                            searching ? 'Nenhum livro encontrado.' : 'Nenhum livro aqui ainda.',
+                            textAlign: TextAlign.center,
+                            style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               SliverPadding(
@@ -104,27 +108,47 @@ class HistoryPage extends GetView<HistoryController> {
         child: Obx(() {
           final books = controller.found;
           final searching = controller.query.value.trim().isNotEmpty || controller.status.value != null;
-          return ListView(
-            padding: EdgeInsets.fromLTRB(side, 16, side, 24),
-            children: [
-              SearchAndStatus(query: controller.query, status: controller.status, hint: 'Buscar no histórico...'),
-              const SizedBox(height: 16),
-              if (books.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 32),
-                  child: Text(
-                    searching ? 'Nenhum registro encontrado.' : 'Nada no histórico ainda.',
-                    textAlign: TextAlign.center,
-                    style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+          // Copiado aqui para o Obx observar as horas: a lista monta as linhas depois.
+          final seconds = Map.of(controller.library.secondsByBook);
+          return CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(side, 16, side, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SearchAndStatus(
+                        query: controller.query,
+                        status: controller.status,
+                        hint: 'Buscar no histórico...',
+                      ),
+                      const SizedBox(height: 16),
+                      if (books.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 32),
+                          child: Text(
+                            searching ? 'Nenhum registro encontrado.' : 'Nada no histórico ainda.',
+                            textAlign: TextAlign.center,
+                            style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                    ],
                   ),
-                )
-              else
-                HistoryCard(
-                  books: books,
-                  secondsByBook: controller.library.secondsByBook,
-                  onTap: controller.library.open,
-                  onLongPress: controller.library.details,
                 ),
+              ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(side, 0, side, 24),
+                sliver: books.isEmpty
+                    ? const SliverToBoxAdapter()
+                    : HistorySliver(
+                        books: books,
+                        secondsByBook: seconds,
+                        onTap: controller.library.open,
+                        onLongPress: controller.library.details,
+                      ),
+              ),
             ],
           );
         }),

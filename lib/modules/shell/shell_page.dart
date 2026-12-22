@@ -18,6 +18,8 @@ class ShellPage extends GetView<ShellController> {
     (label: 'Ajustes', icon: Icons.settings_outlined, selected: Icons.settings),
   ];
 
+  static const _pages = [HomePage(), LibraryPage(), MetricsPage(), SettingsPage()];
+
   @override
   Widget build(BuildContext context) {
     return Obx(() {
@@ -29,7 +31,13 @@ class ShellPage extends GetView<ShellController> {
           if (!didPop) controller.select(ShellController.home);
         },
         child: Scaffold(
-          body: IndexedStack(index: index, children: const [HomePage(), LibraryPage(), MetricsPage(), SettingsPage()]),
+          body: IndexedStack(
+            index: index,
+            children: [
+              for (var i = 0; i < _pages.length; i++)
+                controller.visited.contains(i) ? _pages[i] : const SizedBox.shrink(),
+            ],
+          ),
           bottomNavigationBar: SafeArea(
             minimum: const EdgeInsets.only(bottom: 8),
             child: Padding(
@@ -69,33 +77,48 @@ class _FloatingBar extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           for (var i = 0; i < tabs.length; i++)
-            Semantics(
-              button: true,
-              selected: i == selected,
-              label: tabs[i].label,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelected(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  height: 48,
-                  padding: EdgeInsets.symmetric(horizontal: i == selected ? 18 : 14),
-                  decoration: BoxDecoration(
-                    color: i == selected ? scheme.primary.withValues(alpha: 0.2) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 8,
-                    children: [
-                      Icon(
-                        i == selected ? tabs[i].selected : tabs[i].icon,
-                        size: 24,
-                        color: i == selected ? scheme.secondary : scheme.onSurfaceVariant,
-                      ),
-                      if (i == selected) Text(tabs[i].label, style: text.labelLarge?.copyWith(color: scheme.secondary)),
-                    ],
+            // Só a aba ativa pode encolher (flex 0 é o mesmo que não ser flexível).
+            Flexible(
+              flex: i == selected ? 1 : 0,
+              child: Semantics(
+                button: true,
+                selected: i == selected,
+                // A ativa já é lida pelo texto da pílula.
+                label: i == selected ? null : tabs[i].label,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onSelected(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    height: 48,
+                    padding: EdgeInsets.symmetric(horizontal: i == selected ? 18 : 14),
+                    decoration: BoxDecoration(
+                      color: i == selected ? scheme.primary.withValues(alpha: 0.2) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 8,
+                      children: [
+                        Icon(
+                          i == selected ? tabs[i].selected : tabs[i].icon,
+                          size: 24,
+                          color: i == selected ? scheme.secondary : scheme.onSurfaceVariant,
+                        ),
+                        if (i == selected)
+                          Flexible(
+                            child: Text(
+                              tabs[i].label,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                              style: text.labelLarge?.copyWith(color: scheme.secondary),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -5,9 +5,6 @@ import 'package:flutter/material.dart';
 class Responsive {
   const Responsive._();
 
-  /// A partir desta largura (dp) a tela é tratada como tablet.
-  static const tabletWidth = 600.0;
-
   /// Largura máxima de telas de leitura/lista (detalhes, configurações...).
   static const contentMaxWidth = 640.0;
 
@@ -15,8 +12,6 @@ class Responsive {
   static const gridMaxWidth = 1000.0;
 
   static double _width(BuildContext context) => MediaQuery.sizeOf(context).width;
-
-  static bool isTablet(BuildContext context) => _width(context) >= tabletWidth;
 
   /// Tablet na horizontal, com espaço para dois painéis.
   static bool isWideLandscape(BuildContext context) {

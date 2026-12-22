@@ -27,7 +27,12 @@ class ReminderService {
   StreamSubscription<Object?>? _sessionsSub;
   Map<String, String> _values = const {};
   Timer? _debounce;
-  bool _ready = false;
+
+  /// Um agendamento por vez: dois juntos poderiam reagendar avisos que o mais novo cancelou.
+  Future<void> _queue = Future.value();
+
+  /// Resumo do que está agendado; nulo até o primeiro agendamento dar certo.
+  String? _scheduled;
 
   Future<void> start() async {
     try {
@@ -37,7 +42,6 @@ class ReminderService {
       await _plugin.initialize(
         settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
       );
-      _ready = true;
     } catch (error) {
       debugPrint('Lembrete indisponível: $error');
       return;
@@ -51,21 +55,26 @@ class ReminderService {
 
   void _scheduleSync() {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(seconds: 1), () => unawaited(_sync()));
+    _debounce = Timer(const Duration(seconds: 1), () => _queue = _queue.then((_) => _sync()));
   }
 
   Future<void> _sync() async {
-    if (!_ready) return;
     try {
-      await _plugin.cancelAllPendingNotifications();
       final reminder = ReminderSettings.from(_values);
-      if (!reminder.enabled || reminder.days.isEmpty) return;
-
-      final goalSeconds = (int.tryParse(_values['dailyMinutes'] ?? '') ?? SettingsRepository.defaultDailyMinutes) * 60;
-      final sessions = await _reading.sessions();
+      final active = reminder.enabled && reminder.days.isNotEmpty;
       final today = dayKey(DateTime.now());
-      final readToday = sessions.where((s) => s.day == today).fold(0, (sum, s) => sum + s.seconds);
-      final goalReached = readToday >= goalSeconds;
+      final goalSeconds = (int.tryParse(_values['dailyMinutes'] ?? '') ?? SettingsRepository.defaultDailyMinutes) * 60;
+      final goalReached = active && await _reading.secondsOn(today) >= goalSeconds;
+
+      // Durante a leitura o tempo é salvo a cada 15 s: só reagenda quando o resultado muda.
+      final plan = active ? '$today ${reminder.timeLabel} ${reminder.days} $goalReached' : 'desligado';
+      if (plan == _scheduled) return;
+      _scheduled = null;
+      await _plugin.cancelAllPendingNotifications();
+      if (!active) {
+        _scheduled = plan;
+        return;
+      }
 
       final now = tz.TZDateTime.now(tz.local);
       for (var offset = 0; offset < _horizonDays; offset++) {
@@ -91,6 +100,7 @@ class ReminderService {
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
       }
+      _scheduled = plan;
     } catch (error) {
       debugPrint('Não foi possível agendar o lembrete: $error');
     }

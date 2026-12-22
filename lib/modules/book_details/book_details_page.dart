@@ -336,6 +336,7 @@ class BookDetailsPage extends GetView<BookDetailsController> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Limpar dados de leitura?'),
         content: Text(
           '${book.title} sai de "Em leitura" e do histórico. Progresso, horas lidas, nota, resenha, '
@@ -369,13 +370,14 @@ class _DeleteDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    return Dialog(
+    final dialog = Dialog(
       backgroundColor: scheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: scheme.outlineVariant),
       ),
-      child: Padding(
+      // Rola quando não cabe (paisagem ou fonte do sistema grande).
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -492,6 +494,8 @@ class _DeleteDialog extends StatelessWidget {
         ),
       ),
     );
+    // O "voltar" do aparelho não fecha o modal no meio da exclusão (sairia uma tela a mais).
+    return Obx(() => PopScope(canPop: !controller.deleting.value, child: dialog));
   }
 }
 

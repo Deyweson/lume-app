@@ -105,18 +105,6 @@ class LumePill extends StatelessWidget {
   }
 }
 
-/// Botão redondo só com ícone, usado nos cabeçalhos.
-class LumeIconButton extends StatelessWidget {
-  const LumeIconButton({super.key, required this.icon, required this.tooltip, required this.onPressed});
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => IconButton(tooltip: tooltip, onPressed: onPressed, icon: Icon(icon, size: 22));
-}
-
 /// Texto numérico em fonte monoespaçada (porcentagem, página, data).
 class LumeMono extends StatelessWidget {
   const LumeMono(this.text, {super.key, this.color});

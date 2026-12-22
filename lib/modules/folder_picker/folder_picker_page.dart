@@ -27,10 +27,12 @@ class FolderPickerPage extends GetView<FolderPickerController> {
                     child: controller.loading.value
                         ? const Center(child: CircularProgressIndicator())
                         : controller.failed.value
-                        ? const Center(child: Text('Não foi possível ler esta pasta.'))
+                        ? const Center(child: Text('Não foi possível ler esta pasta.', textAlign: TextAlign.center))
                         : folders.isEmpty
                         ? const Center(child: Text('Nenhuma subpasta aqui.'))
                         : ListView.builder(
+                            // Cada pasta começa do topo.
+                            key: ValueKey(controller.path.value),
                             itemCount: folders.length,
                             itemBuilder: (context, index) => ListTile(
                               leading: const Icon(Icons.folder_outlined),
@@ -46,7 +48,11 @@ class FolderPickerPage extends GetView<FolderPickerController> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          count == 1 ? '1 livro direto nesta pasta' : '$count livros direto nesta pasta',
+                          controller.loading.value || controller.failed.value
+                              ? ''
+                              : count == 1
+                              ? '1 livro direto nesta pasta'
+                              : '$count livros direto nesta pasta',
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 8),

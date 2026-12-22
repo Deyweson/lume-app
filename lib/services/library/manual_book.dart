@@ -64,8 +64,15 @@ class ManualService {
   final Directory dir;
   final AssetBundle _bundle;
 
+  Future<File>? _copying;
+
   /// O PDF do manual como arquivo local, copiado do app (sem download).
-  Future<File> file() async {
+  /// Pedidos simultâneos esperam a mesma cópia.
+  Future<File> file() => _copying ??= _copy().whenComplete(() {
+    _copying = null;
+  });
+
+  Future<File> _copy() async {
     final data = await _bundle.load(ManualBook.assetPath);
     final target = File(p.join(dir.path, 'manual-lume.pdf'));
     if (!await target.exists() || await target.length() != data.lengthInBytes) {

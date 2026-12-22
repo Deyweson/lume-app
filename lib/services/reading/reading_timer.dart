@@ -14,6 +14,8 @@ class ReadingTimer {
   bool get isRunning => _countedUntil != null;
 
   void start() {
+    // Voltar ao app sem ter saído (ex.: fechar a barra de notificações) não perde o que ainda não foi somado.
+    _advance();
     final now = _now();
     _countedUntil = now;
     _lastInteraction = now;

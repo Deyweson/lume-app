@@ -9,10 +9,28 @@ import '../../data/repositories/file_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../data/repositories/reading_repository.dart';
 
+const _accented = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
+const _unaccented = 'aaaaaeeeeiiiiooooouuuucn';
+
+/// Minúsculas e sem acentos, para "Água" ficar junto do "a" e "sertao" achar "Sertão".
+String _fold(String value) {
+  final lower = value.toLowerCase();
+  if (!lower.codeUnits.any((unit) => unit > 127)) return lower;
+  final result = StringBuffer();
+  for (final rune in lower.runes) {
+    // Acentos soltos (texto decomposto) são descartados.
+    if (rune >= 0x300 && rune <= 0x36F) continue;
+    final char = String.fromCharCode(rune);
+    final index = _accented.indexOf(char);
+    result.write(index < 0 ? char : _unaccented[index]);
+  }
+  return result.toString();
+}
+
 /// Se o texto da busca aparece no título ou no autor.
 bool bookMatches(Book book, String query) {
-  final text = query.trim().toLowerCase();
-  return text.isEmpty || book.title.toLowerCase().contains(text) || book.author.toLowerCase().contains(text);
+  final text = _fold(query.trim());
+  return text.isEmpty || _fold(book.title).contains(text) || _fold(book.author).contains(text);
 }
 
 /// Dados da biblioteca prontos para as telas: listas ordenadas e agrupadas uma vez a cada mudança.
@@ -47,9 +65,6 @@ class LibraryController extends GetxController {
   /// Filtro de status da estante; nulo mostra todos.
   final status = Rx<ReadingStatus?>(null);
 
-  /// Marca ou desmarca o filtro (tocar de novo no mesmo chip limpa).
-  void toggleStatus(ReadingStatus value) => status.value = status.value == value ? null : value;
-
   /// Ao abrir a Biblioteca a busca começa vazia.
   void resetFilters() {
     query.value = '';
@@ -64,25 +79,11 @@ class LibraryController extends GetxController {
   /// Livros que estão dentro da pasta [uri], em ordem alfabética.
   List<Book> booksIn(String uri) => folderBooks[uri] ?? const [];
 
-  bool _matches(Book book) => bookMatches(book, query.value);
-
   /// Estante depois da busca e do filtro.
   List<Book> get foundShelf => [
     for (final book in shelf)
-      if (_matches(book) && (status.value == null || book.status == status.value)) book,
+      if (bookMatches(book, query.value) && (status.value == null || book.status == status.value)) book,
   ];
-
-  /// Sem busca nem filtro: os 10 abertos mais recentes, mais todos os que saíram da estante
-  /// (apagados ou de pasta removida). Buscando ou filtrando, mostra todos os que combinam.
-  List<Book> get foundHistory {
-    final searching = query.value.trim().isNotEmpty || status.value != null;
-    var recent = 0;
-    return [
-      for (final book in history)
-        if (_matches(book) && (status.value == null || book.status == status.value))
-          if (searching || book.fileMissing || ++recent <= 10) book,
-    ];
-  }
 
   void _rebuildLists() {
     final sorted = <Book>[];
@@ -91,7 +92,8 @@ class LibraryController extends GetxController {
       if (!book.fileMissing) sorted.add(book);
       if (book.lastOpenedAt != null || book.fileMissing) opened.add(book);
     }
-    sorted.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    final titleKeys = {for (final book in sorted) book.id: _fold(book.title)};
+    sorted.sort((a, b) => titleKeys[a.id]!.compareTo(titleKeys[b.id]!));
     opened.sort((a, b) => (b.lastOpenedAt ?? b.updatedAt).compareTo(a.lastOpenedAt ?? a.updatedAt));
 
     final folderOf = <String, Set<String>>{};

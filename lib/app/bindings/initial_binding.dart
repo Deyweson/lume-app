@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -67,7 +68,9 @@ class InitialBinding {
     // O manual entra na biblioteca na primeira abertura; excluído, não volta.
     unawaited(manual.seed(coversDir: Directory(p.join(support.path, 'covers'))));
 
-    unawaited(Get.put(ReminderService(settings, reading), permanent: true).start());
+    // Carregar os fusos horários pesa: o lembrete só começa depois do primeiro quadro.
+    final reminder = Get.put(ReminderService(settings, reading), permanent: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(reminder.start()));
 
     // Capas guardadas antes de serem reduzidas: encolhe uma vez, em segundo plano.
     unawaited(() async {

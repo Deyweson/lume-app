@@ -43,5 +43,11 @@ void main() {
 
     controller.query.value = 'al';
     expect(controller.foundShelf.map((b) => b.title), ['Alfa']);
+
+    await add('Água', 'b');
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    controller.query.value = 'agua';
+    expect(controller.foundShelf.map((b) => b.title), ['Água']);
+    expect(controller.shelf.map((b) => b.title), ['Água', 'Alfa', 'beta', 'zeta']);
   });
 }

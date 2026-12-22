@@ -36,7 +36,7 @@ Future<BookMetadata> readMetadata(File file, BookFormat format) async {
   if (format == BookFormat.epub) return Isolate.run(() => readEpubMetadata(path));
   if (format == BookFormat.comic) return readComicMetadata(path);
 
-  final info = await Isolate.run(() => readPdfInfo(File(path).readAsBytesSync()));
+  final info = await Isolate.run(() => readPdfInfoFile(path));
   return BookMetadata(title: info.title, author: info.author, cover: await renderPdfCover(path));
 }
 
@@ -69,7 +69,10 @@ BookMetadata readEpubMetadata(String path) {
         .firstOrNull;
     final cover =
         items.where((i) => (i.getAttribute('properties') ?? '').split(' ').contains('cover-image')).firstOrNull ??
-        items.where((i) => i.getAttribute('id') == coverId).firstOrNull ??
+        // Há EPUBs em que esse id é a página XHTML da capa, não a imagem.
+        items
+            .where((i) => i.getAttribute('id') == coverId && (i.getAttribute('media-type') ?? '').startsWith('image/'))
+            .firstOrNull ??
         items
             .where(
               (i) =>
@@ -101,12 +104,42 @@ BookMetadata readEpubMetadata(String path) {
 /// nesse caso o nome do arquivo é usado como título.
 ({String? title, String? author}) readPdfInfo(Uint8List bytes) {
   final content = latin1.decode(bytes);
-  final reference = RegExp(r'/Info\s+(\d+)\s+(\d+)\s+R').allMatches(content).lastOrNull;
+  return _pdfInfo(() => [content]);
+}
+
+/// O mesmo que [readPdfInfo], lendo o arquivo em blocos: um PDF grande não vai inteiro para a memória.
+({String? title, String? author}) readPdfInfoFile(String path, {int chunkSize = 4 << 20, int overlap = 64 << 10}) {
+  final file = File(path).openSync();
+  try {
+    return _pdfInfo(() sync* {
+      var end = file.lengthSync();
+      while (end > 0) {
+        final start = end > chunkSize ? end - chunkSize : 0;
+        file.setPositionSync(start);
+        yield latin1.decode(file.readSync(end - start));
+        if (start == 0) break;
+        // A sobreposição não deixa um trecho cortado na divisa passar despercebido.
+        end = start + overlap;
+      }
+    });
+  } finally {
+    file.closeSync();
+  }
+}
+
+/// [chunks] devolve o conteúdo do fim para o começo: vale a última ocorrência, quase sempre perto do fim.
+({String? title, String? author}) _pdfInfo(Iterable<String> Function() chunks) {
+  RegExpMatch? lastMatch(RegExp pattern) {
+    for (final chunk in chunks()) {
+      final match = pattern.allMatches(chunk).lastOrNull;
+      if (match != null) return match;
+    }
+    return null;
+  }
+
+  final reference = lastMatch(RegExp(r'/Info\s+(\d+)\s+(\d+)\s+R'));
   if (reference == null) return (title: null, author: null);
-  final object = RegExp(
-    '(?<![0-9])${reference[1]}\\s+${reference[2]}\\s+obj(.*?)endobj',
-    dotAll: true,
-  ).allMatches(content).lastOrNull?[1];
+  final object = lastMatch(RegExp('(?<![0-9])${reference[1]}\\s+${reference[2]}\\s+obj(.*?)endobj', dotAll: true))?[1];
   if (object == null) return (title: null, author: null);
   return (title: _pdfString(object, 'Title'), author: _pdfString(object, 'Author'));
 }

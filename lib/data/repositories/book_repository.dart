@@ -84,9 +84,19 @@ class BookRepository {
     ),
   );
 
+  /// Só as colunas de status: a linha inteira traz o índice do EPUB, e a posição é salva a cada página.
+  Future<({ReadingStatus status, DateTime? startedOn})?> _statusOf(String id) {
+    final query = _db.selectOnly(_db.books)
+      ..addColumns([_db.books.status, _db.books.startedOn])
+      ..where(_db.books.id.equals(id));
+    return query
+        .map((row) => (status: row.readWithConverter(_db.books.status)!, startedOn: row.read(_db.books.startedOn)))
+        .getSingleOrNull();
+  }
+
   /// Registra a abertura do livro; o primeiro acesso já o coloca como "Lendo".
   Future<void> markOpened(String id) async {
-    final book = await find(id);
+    final book = await _statusOf(id);
     if (book == null) return;
     final now = _now();
     final starting = book.status == ReadingStatus.none || book.status == ReadingStatus.wantToRead;
@@ -107,7 +117,7 @@ class BookRepository {
     int? currentPage,
     int? pageCount,
   }) async {
-    final book = await find(id);
+    final book = await _statusOf(id);
     if (book == null) return;
     final value = progress?.clamp(0.0, 1.0);
     // Chegar ao fim conclui o livro que estava sendo lido.
@@ -163,9 +173,7 @@ class BookRepository {
   /// marcadores, destaques e horas) e tira o livro de "Em leitura" e do histórico.
   /// O livro, o arquivo e a capa ficam como estão.
   Future<void> clearReadingData(String id) => _db.transaction(() async {
-    await (_db.delete(_db.highlights)..where((t) => t.bookId.equals(id))).go();
-    await (_db.delete(_db.bookmarks)..where((t) => t.bookId.equals(id))).go();
-    await (_db.delete(_db.readingSessions)..where((t) => t.bookId.equals(id))).go();
+    await _deleteReadingRows(id);
     await _update(
       id,
       const BooksCompanion(
@@ -181,6 +189,12 @@ class BookRepository {
       ),
     );
   });
+
+  Future<void> _deleteReadingRows(String bookId) async {
+    await (_db.delete(_db.highlights)..where((t) => t.bookId.equals(bookId))).go();
+    await (_db.delete(_db.bookmarks)..where((t) => t.bookId.equals(bookId))).go();
+    await (_db.delete(_db.readingSessions)..where((t) => t.bookId.equals(bookId))).go();
+  }
 
   static const _ignoredKey = 'ignoredBooks';
 
@@ -225,9 +239,7 @@ class BookRepository {
       {...current.fingerprints, book.fingerprint},
       {...current.files, for (final f in owned) fileKey(f.uri, f.size, f.modifiedAt)},
     );
-    await (_db.delete(_db.highlights)..where((t) => t.bookId.equals(id))).go();
-    await (_db.delete(_db.bookmarks)..where((t) => t.bookId.equals(id))).go();
-    await (_db.delete(_db.readingSessions)..where((t) => t.bookId.equals(id))).go();
+    await _deleteReadingRows(id);
     await (_db.delete(_db.bookFiles)..where((t) => t.bookId.equals(id))).go();
     await (_db.delete(_db.books)..where((t) => t.id.equals(id))).go();
     return book;

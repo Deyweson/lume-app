@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 
+import '../../services/library/library_scanner.dart';
 import '../../services/library/storage_gateway.dart';
 
 /// Seletor de pastas próprio: o seletor do Android não deixa escolher a pasta
@@ -40,11 +41,10 @@ class FolderPickerController extends GetxController {
         entries.where((e) => e.isDir && !e.name.startsWith('.')).toList()
           ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
       );
-      bookCount.value = entries.where((e) {
-        final file = e.name.toLowerCase();
-        return !e.isDir &&
-            (file.endsWith('.epub') || file.endsWith('.pdf') || file.endsWith('.cbz') || file.endsWith('.cbr'));
-      }).length;
+      // A mesma regra da varredura: ocultos e outros formatos não entram.
+      bookCount.value = entries
+          .where((e) => !e.isDir && !e.name.startsWith('.') && LibraryScanner.formatOf(e.name) != null)
+          .length;
     } catch (_) {
       if (path.value == folder) failed.value = true;
     }

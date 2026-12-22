@@ -22,6 +22,8 @@ class BookFileStore {
   /// Pasta das capas em alta da tela inicial.
   final Directory? featuredDir;
 
+  final _opening = <String, Future<File?>>{};
+
   File _cached(Book book) => File(p.join(cacheDir.path, '${book.fingerprint}.${book.format.name}'));
 
   /// Apaga as cópias locais do livro (cache de leitura e capa). O arquivo
@@ -41,26 +43,37 @@ class BookFileStore {
   }
 
   /// Devolve null quando o arquivo original não existe mais ou não há acesso.
-  Future<File?> open(Book book) async {
+  Future<File?> open(Book book) {
     if (book.fingerprint == ManualBook.fingerprint && manual != null) return manual!.file();
+    // O leitor e a capa em destaque podem abrir o mesmo livro juntos: os dois esperam a mesma cópia.
+    // Callback em bloco: devolver o future de `remove` faria o future esperar por si mesmo.
+    return _opening[book.id] ??= _open(book).whenComplete(() {
+      _opening.remove(book.id);
+    });
+  }
+
+  Future<File?> _open(Book book) async {
     final cached = _cached(book);
-    var noAccess = false;
+    final partial = File('${cached.path}.part');
+    // Sem permissão ou com erro de leitura não se sabe se o original sumiu.
+    var unreadable = false;
     for (final source in await files.ofBook(book.id)) {
       try {
         if (!await storage.exists(source.uri)) continue;
         if (await cached.exists() && await cached.length() == source.size) return cached;
         await cacheDir.create(recursive: true);
-        final partial = File('${cached.path}.part');
         await storage.copyToFile(source.uri, partial.path);
         return await partial.rename(cached.path);
-      } on NoStorageAccess {
-        noAccess = true;
       } catch (_) {
-        continue;
+        unreadable = true;
+        // Cópia interrompida (sem espaço, por exemplo) não fica ocupando o cache.
+        try {
+          if (await partial.exists()) await partial.delete();
+        } catch (_) {}
       }
     }
-    // Permissão retirada: usa a cópia já feita e não marca como apagado.
-    if (noAccess) return await cached.exists() ? cached : null;
+    // Usa a cópia já feita, se houver, e não marca como apagado.
+    if (unreadable) return await cached.exists() ? cached : null;
     if (await cached.exists()) await cached.delete();
     await files.remove([for (final file in await files.ofBook(book.id)) file.uri]);
     await files.refreshMissing();

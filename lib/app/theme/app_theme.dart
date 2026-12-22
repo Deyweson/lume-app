@@ -68,6 +68,8 @@ abstract class AppTheme {
     onTertiary: Color(0xFFFFFFFF),
     error: Color(0xFFBA1A1A),
     onError: Color(0xFFFFFFFF),
+    errorContainer: Color(0xFFFFDAD6),
+    onErrorContainer: Color(0xFF93000A),
     surface: sepiaSurface,
     onSurface: sepiaOnSurface,
     onSurfaceVariant: Color(0xFF6B5B4B),

@@ -45,19 +45,24 @@ class MetricsPage extends GetView<MetricsController> {
           final bars = isMonth ? metrics.monthWeeks(month!) : metrics.chart(period);
           final highest = bars.fold(1, (value, bar) => max(value, bar.seconds));
           final sum = bars.fold(0, (value, bar) => value + bar.seconds);
+          // Lidos aqui, dentro do Obx: dentro de _MetricsSummary a mudança de meta não redesenharia o resumo.
+          final dailyGoal = controller.dailyMinutes.value;
+          final annualGoal = controller.annualBooks.value;
           return ListView(
             padding: Responsive.listPadding(context, maxWidth: 840),
             children: [
-              _MetricsSummary(controller: controller, metrics: metrics),
+              _MetricsSummary(metrics: metrics, goal: dailyGoal, annualGoal: annualGoal),
               const SizedBox(height: 32),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              _Spread(
                 children: [
                   Text('Horas lidas', style: text.headlineSmall),
-                  _PeriodTabs(
-                    selected: period,
-                    labels: _periodLabels,
-                    onSelected: (value) => controller.period.value = value,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _PeriodTabs(
+                      selected: period,
+                      labels: _periodLabels,
+                      onSelected: (value) => controller.period.value = value,
+                    ),
                   ),
                 ],
               ),
@@ -269,7 +274,8 @@ class _Bar extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.end,
       spacing: 4,
       children: [
-        LumeMono(value),
+        // Com 7 barras em tela estreita, "59min" quebraria em duas linhas.
+        FittedBox(fit: BoxFit.scaleDown, child: LumeMono(value)),
         Flexible(
           child: FractionallySizedBox(
             heightFactor: max(fraction, 0.03),
@@ -359,18 +365,37 @@ class _HistoryButton extends StatelessWidget {
   }
 }
 
+/// Uma ponta de cada lado; se não couber (tela estreita ou fonte grande), o segundo desce.
+class _Spread extends StatelessWidget {
+  const _Spread({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: children,
+    ),
+  );
+}
+
 /// Resumo do topo: contagens, meta do dia e sequência.
 class _MetricsSummary extends StatelessWidget {
-  const _MetricsSummary({required this.controller, required this.metrics});
+  const _MetricsSummary({required this.metrics, required this.goal, required this.annualGoal});
 
-  final MetricsController controller;
   final Metrics metrics;
+  final int goal;
+  final int annualGoal;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final goal = controller.dailyMinutes.value;
     final minutes = metrics.todaySeconds ~/ 60;
 
     Widget stat(String value, String label) => Expanded(
@@ -389,14 +414,10 @@ class _MetricsSummary extends StatelessWidget {
       child: Column(
         spacing: 10,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          _Spread(
             children: [
               const LumeLabel('Sua leitura'),
-              LumeMono(
-                '${metrics.finishedThisYear}/${controller.annualBooks.value} livros no ano',
-                color: scheme.secondary,
-              ),
+              LumeMono('${metrics.finishedThisYear}/$annualGoal livros no ano', color: scheme.secondary),
             ],
           ),
           Row(
@@ -415,8 +436,7 @@ class _MetricsSummary extends StatelessWidget {
                 child: Column(
                   spacing: 4,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    _Spread(
                       children: [
                         Text('Meta do dia', style: text.labelSmall),
                         Text('$minutes/$goal min', style: text.labelSmall?.copyWith(color: scheme.onSurface)),
@@ -432,12 +452,14 @@ class _MetricsSummary extends StatelessWidget {
                   spacing: 8,
                   children: [
                     Icon(Icons.local_fire_department, size: 18, color: scheme.secondary),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${metrics.streak} ${metrics.streak == 1 ? 'dia' : 'dias'}', style: text.labelLarge),
-                        Text('Sequência', style: text.labelSmall),
-                      ],
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${metrics.streak} ${metrics.streak == 1 ? 'dia' : 'dias'}', style: text.labelLarge),
+                          Text('Sequência', style: text.labelSmall),
+                        ],
+                      ),
                     ),
                   ],
                 ),

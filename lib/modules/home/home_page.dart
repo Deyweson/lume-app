@@ -9,8 +9,8 @@ import 'home_controller.dart';
 class HomePage extends GetView<HomeController> {
   const HomePage({super.key});
 
-  // Altura ocupada abaixo da capa: título (80), progresso, botão e espaçamentos.
-  static const _belowCover = 210.0;
+  // Altura ocupada abaixo da capa, fora o título e o autor: progresso, botão e espaçamentos.
+  static const _belowTitle = 130.0;
   static const _minCoverHeight = 225.0;
   static const _maxCoverHeight = 620.0;
 
@@ -23,17 +23,20 @@ class HomePage extends GetView<HomeController> {
       appBar: AppBar(automaticallyImplyLeading: false, titleSpacing: 20, title: const Text('Início')),
       body: SafeArea(
         child: Obx(() {
-          final metrics = controller.metrics.value;
+          final loaded = controller.loaded.value;
           final book = controller.lastBook.value;
           // Lido aqui, dentro do Obx: dentro do LayoutBuilder a mudança não reconstruiria a tela.
           final featuredCover = controller.featuredCover.value;
-          if (metrics == null) return const SizedBox.shrink();
+          if (!loaded) return const SizedBox.shrink();
           final wide = Responsive.isWideLandscape(context);
+          // Cabem duas linhas de título e o autor também com a fonte do sistema grande.
+          final scaler = MediaQuery.textScalerOf(context);
+          final titleHeight = scaler.scale(22) * 2.3 + scaler.scale(14) * 20 / 14 + 10;
           final bookSection = LayoutBuilder(
             builder: (context, box) {
               // A capa cresce com o espaço livre (descontando título, progresso e botão),
               // mantém a proporção 2:3 e nunca fica menor que a do celular.
-              final byHeight = box.maxHeight - _belowCover;
+              final byHeight = box.maxHeight - _belowTitle - titleHeight;
               final byWidth = box.maxWidth * 0.85 * 1.5;
               final coverHeight = byHeight
                   .clamp(_minCoverHeight, _maxCoverHeight)
@@ -80,7 +83,7 @@ class HomePage extends GetView<HomeController> {
                                   ),
                                   SizedBox(
                                     // Altura fixa: dois títulos de tamanhos diferentes não mexem no layout.
-                                    height: 80,
+                                    height: titleHeight,
                                     child: Column(
                                       mainAxisAlignment: MainAxisAlignment.start,
                                       spacing: 4,
@@ -115,10 +118,18 @@ class HomePage extends GetView<HomeController> {
                                   LumeProgressBar(value: book.progress),
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    spacing: 8,
                                     children: [
                                       LumeMono(percentLabel(book.progress)),
                                       if (book.currentPage != null && book.pageCount != null)
-                                        Text('Pág. ${book.currentPage} de ${book.pageCount}', style: text.labelSmall),
+                                        Flexible(
+                                          child: Text(
+                                            'Pág. ${book.currentPage} de ${book.pageCount}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: text.labelSmall,
+                                          ),
+                                        ),
                                     ],
                                   ),
                                 ],

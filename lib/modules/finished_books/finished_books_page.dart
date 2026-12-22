@@ -25,7 +25,10 @@ class FinishedBooksPage extends GetView<FinishedBooksController> {
         leadingWidth: 56,
         title: const Text('Livros lidos'),
         actions: [
-          Obx(() => Text('${controller.books.length} concluídos', style: text.labelSmall)),
+          Obx(() {
+            final count = controller.books.length;
+            return Text('$count ${count == 1 ? 'concluído' : 'concluídos'}', style: text.labelSmall);
+          }),
           const SizedBox(width: 20),
         ],
       ),
@@ -33,8 +36,10 @@ class FinishedBooksPage extends GetView<FinishedBooksController> {
         child: Obx(() {
           final books = controller.visible;
           final filtering = controller.query.value.trim().isNotEmpty || controller.stars.value != null;
-          return ListView(
-            padding: Responsive.listPadding(context),
+          // Copiado aqui para o Obx observar: o itemBuilder roda depois dele.
+          final seconds = Map.of(controller.secondsByBook);
+          final header = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -48,7 +53,9 @@ class FinishedBooksPage extends GetView<FinishedBooksController> {
                   children: [
                     Icon(Icons.search, size: 20, color: scheme.onSurfaceVariant),
                     Expanded(
-                      child: TextField(
+                      // O valor inicial devolve o texto quando o campo sai da tela na rolagem e volta.
+                      child: TextFormField(
+                        initialValue: controller.query.value,
                         onChanged: (value) => controller.query.value = value,
                         style: text.bodyMedium,
                         decoration: InputDecoration(
@@ -94,6 +101,7 @@ class FinishedBooksPage extends GetView<FinishedBooksController> {
                       Icon(Icons.auto_stories_outlined, size: 48, color: scheme.outline),
                       Text(
                         filtering ? 'Nenhum livro encontrado' : 'Nenhum livro concluído ainda',
+                        textAlign: TextAlign.center,
                         style: text.headlineSmall,
                       ),
                       Text(
@@ -106,15 +114,20 @@ class FinishedBooksPage extends GetView<FinishedBooksController> {
                     ],
                   ),
                 ),
-              for (final book in books) ...[
-                _FinishedCard(
-                  book: book,
-                  seconds: controller.secondsByBook[book.id] ?? 0,
-                  onTap: () => controller.details(book),
-                ),
-                const SizedBox(height: 16),
-              ],
             ],
+          );
+          return ListView.builder(
+            padding: Responsive.listPadding(context),
+            itemCount: books.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) return header;
+              final book = books[index - 1];
+              return Padding(
+                key: ValueKey(book.id),
+                padding: const EdgeInsets.only(bottom: 16),
+                child: _FinishedCard(book: book, seconds: seconds[book.id] ?? 0, onTap: () => controller.details(book)),
+              );
+            },
           );
         }),
       ),

@@ -51,14 +51,21 @@ class FileRepository {
   /// Marca como ausentes os livros sem nenhum arquivo, e o contrário (o manual embutido nunca fica ausente).
   /// Devolve os ids dos livros ausentes.
   Future<List<String>> refreshMissing() => _db.transaction(() async {
-    final present = (await all()).map((f) => f.bookId).toSet();
-    await (_db.update(
-      _db.books,
-    )..where((b) => b.id.isIn(present))).write(const BooksCompanion(fileMissing: Value(false)));
-    await (_db.update(_db.books)
-          ..where((b) => b.id.isNotIn(present) & b.fingerprint.equals(ManualBook.fingerprint).not()))
+    final present = _db.selectOnly(_db.bookFiles)..addColumns([_db.bookFiles.bookId]);
+    // Só grava o que muda: assim as telas não refazem as listas à toa.
+    await (_db.update(_db.books)..where((b) => b.id.isInQuery(present) & b.fileMissing.equals(true))).write(
+      const BooksCompanion(fileMissing: Value(false)),
+    );
+    await (_db.update(_db.books)..where(
+          (b) =>
+              b.id.isNotInQuery(present) &
+              b.fileMissing.equals(false) &
+              b.fingerprint.equals(ManualBook.fingerprint).not(),
+        ))
         .write(const BooksCompanion(fileMissing: Value(true)));
-    final missing = await (_db.select(_db.books)..where((b) => b.fileMissing.equals(true))).get();
-    return [for (final book in missing) book.id];
+    final missing = _db.selectOnly(_db.books)
+      ..addColumns([_db.books.id])
+      ..where(_db.books.fileMissing.equals(true));
+    return missing.map((row) => row.read(_db.books.id)!).get();
   });
 }

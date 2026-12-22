@@ -19,35 +19,37 @@ class LumeSheet extends StatelessWidget {
   /// Abre a folha como uma gaveta que sobe de baixo para cima. Tocar fora ou
   /// arrastar para baixo fecha, e ela desce pelo mesmo caminho.
   static Future<T?> show<T>(Widget sheet) {
-    final context = Get.context!;
-    final scheme = Theme.of(context).colorScheme;
     return showGeneralDialog<T>(
-      context: context,
+      context: Get.context!,
       barrierDismissible: true,
       barrierLabel: 'Fechar',
       barrierColor: Colors.black.withValues(alpha: 0.45),
       transitionDuration: const Duration(milliseconds: 500),
-      pageBuilder: (context, _, _) => Align(
-        alignment: Alignment.bottomCenter,
-        child: _DragToDismiss(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-              maxWidth: Responsive.contentMaxWidth,
-            ),
-            child: Material(
-              color: scheme.surface,
-              surfaceTintColor: Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                side: BorderSide(color: scheme.outlineVariant),
+      pageBuilder: (context, _, _) {
+        // Lido aqui para a folha acompanhar a troca de tema enquanto está aberta.
+        final scheme = Theme.of(context).colorScheme;
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: _DragToDismiss(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.92,
+                maxWidth: Responsive.contentMaxWidth,
               ),
-              clipBehavior: Clip.antiAlias,
-              child: RepaintBoundary(child: sheet),
+              child: Material(
+                color: scheme.surface,
+                surfaceTintColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                  side: BorderSide(color: scheme.outlineVariant),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: RepaintBoundary(child: sheet),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
       transitionBuilder: (context, animation, _, child) {
         final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
         return SlideTransition(
@@ -110,6 +112,12 @@ class LumeSheet extends StatelessWidget {
   }
 }
 
+/// Fecha a folha só se ela ainda estiver na frente: depois de um toque duplo, ou de a pessoa
+/// fechá-la enquanto algo era gravado, um segundo pop fecharia a tela de baixo.
+void _closeSheet(BuildContext context) {
+  if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop();
+}
+
 /// Cores do miniatura de cada tema, como no Stitch.
 class _Swatch {
   const _Swatch(this.background, this.title, this.subtitle, this.accent);
@@ -144,6 +152,14 @@ class ThemeSheet extends StatefulWidget {
 
 class _ThemeSheetState extends State<ThemeSheet> {
   late AppThemeMode _selected = widget.current;
+  bool _applying = false;
+
+  Future<void> _apply() async {
+    if (_applying) return;
+    _applying = true;
+    await widget.onApply(_selected);
+    if (mounted) _closeSheet(context);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -171,10 +187,7 @@ class _ThemeSheetState extends State<ThemeSheet> {
           ),
         ),
         FilledButton(
-          onPressed: () async {
-            await widget.onApply(_selected);
-            if (context.mounted) Navigator.of(context).pop();
-          },
+          onPressed: _apply,
           style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12)),
           child: const Text('Aplicar tema'),
         ),
@@ -294,14 +307,26 @@ class _ReminderSheetState extends State<ReminderSheet> {
   late int _minute = widget.current.minute;
   late final Set<int> _days = {...widget.current.days};
 
+  bool _asking = false;
+  bool _saving = false;
+
   static String _two(int value) => value.toString().padLeft(2, '0');
 
   Future<void> _save() async {
-    if (_enabled && _days.isEmpty) {
-      return;
-    }
+    if (_saving || (_enabled && _days.isEmpty)) return;
+    _saving = true;
     await widget.onSave(ReminderSettings(enabled: _enabled, hour: _hour, minute: _minute, days: _days));
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) _closeSheet(context);
+  }
+
+  Future<void> _toggle(bool value) async {
+    // Um segundo pedido de permissão com o primeiro aberto gera exceção no Android.
+    if (_asking) return;
+    _asking = true;
+    // Só liga se o Android deixar notificar; senão o interruptor volta para desligado.
+    final allowed = !value || await widget.onAllowNotifications();
+    _asking = false;
+    if (mounted) setState(() => _enabled = value && allowed);
   }
 
   @override
@@ -354,14 +379,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
                   ],
                 ),
               ),
-              Switch(
-                value: _enabled,
-                onChanged: (value) async {
-                  // Só liga se o Android deixar notificar; senão o interruptor volta para desligado.
-                  final allowed = !value || await widget.onAllowNotifications();
-                  if (mounted) setState(() => _enabled = value && allowed);
-                },
-              ),
+              Switch(value: _enabled, onChanged: _toggle),
             ],
           ),
         ),
@@ -490,7 +508,10 @@ class _Chip extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Center(
-            child: Text(label, style: AppTheme.mono(context, color: color)),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label, style: AppTheme.mono(context, color: color)),
+            ),
           ),
         ),
       ),
@@ -524,7 +545,7 @@ class _DragToDismissState extends State<_DragToDismiss> with SingleTickerProvide
   void _end(double velocity) {
     final height = context.size?.height ?? 1;
     if (velocity > 700 || _dy > height / 3) {
-      Navigator.of(context).pop();
+      _closeSheet(context);
     } else {
       _from = _dy;
       _back.forward(from: 0);
