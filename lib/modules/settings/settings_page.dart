@@ -145,7 +145,7 @@ class SettingsPage extends GetView<SettingsController> {
                       title: 'Licenças',
                       subtitle: 'Fontes e bibliotecas usadas no app',
                       trailing: _Chevron(Icon(Icons.description_outlined, size: 20, color: scheme.secondary)),
-                      onTap: () => showLicensePage(context: context, applicationName: 'Lume'),
+                      onTap: controller.openLicenses,
                     ),
                   ],
                 ),

@@ -52,6 +52,8 @@ class SettingsController extends GetxController {
   /// Abre o Manual Lume. Se a pessoa o excluiu da biblioteca, abre mesmo assim, sem recolocá-lo lá.
   Future<void> openManual() async => Get.toNamed(Routes.reader, arguments: await Get.find<ManualService>().idToOpen());
 
+  void openLicenses() => Get.toNamed(Routes.licenses);
+
   // O valor muda na hora: toques seguidos não partem do número antigo enquanto o banco grava.
   void changeDaily(int delta) {
     dailyMinutes.value = (dailyMinutes.value + delta).clamp(5, 600);

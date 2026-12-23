@@ -85,6 +85,8 @@ flutter:
     - assets/manual/manual-lume.pdf
     # Fontes do app (sem internet) e suas licenças (OFL 1.1).
     - assets/google_fonts/
+    # Licenças do que o Flutter não lista sozinho (ver lib/services/licenses).
+    - assets/licenses/
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
